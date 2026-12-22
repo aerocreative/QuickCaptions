@@ -321,12 +321,13 @@ local function move(comp, text, motion, job)
         text.StyledText = comp:StyledTextFollower({})
         local follower = text.StyledText:GetConnectedOutput():GetTool()
         follower.Text = words
-        follower.Order, follower.DelayType, follower.Delay = 0, 0, motion.letters.delay
+        follower.Order, follower.DelayType, follower.Delay = 0, 1, motion.letters.delay
         local path = comp:XYPath({})
         follower.CharacterOffset = path
         path = follower.CharacterOffset:GetConnectedOutput():GetTool()
         path.X = 0
-        animate(comp, path, "Y", motion.letters.rise)
+        -- The path comes with its own spline, and putting another in its place loses the key at 0.
+        for _, key in ipairs(motion.letters.rise) do path.Y[key[1]] = key[2] end
         for layer = 1, 8 do
             if text:GetInput("Enabled" .. layer) == 1 then
                 animate(comp, follower, "Opacity" .. layer, scaled(motion.letters.opacity, text:GetInput("Opacity" .. layer)))

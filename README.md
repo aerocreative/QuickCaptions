@@ -68,6 +68,8 @@ There's nothing to compile. Resolve runs the files in `plugin/` as they are, and
 | `captions.js` | Line wrapping, gaps, letter case and word timing |
 | `animations.js` | The animations, as keyframes for both the preview and Resolve |
 | `engine.lua` | Everything that happens inside Resolve |
+| `templates.js` | How the known templates look, for the preview |
+| `lua.js` | Turns a job into Lua for the engine |
 | `store.js` | Looks, presets and settings on disk |
 
 Run the tests with `node --test` and `luajit test/engine.test.lua`. GitHub builds the installer after every push. To release a version, change it in `plugin/package.json` and `plugin/manifest.xml`, then publish a release with a tag such as `v3.0.0`.

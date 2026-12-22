@@ -107,8 +107,10 @@ function dress(node, style, width) {
     // Text+ adds half of Thickness x Size x the frame's width on each side.
     const outline = style.outline && (style.outline.pixels ? inEm(2 * style.outline.pixels) : inEm(style.outline.thickness * style.size * SCREEN.width));
     const { shadow, side, box } = style;
+    // Text+ moves the shadow by parts of Size x the frame's width. A known template has it in letter sizes.
+    const unit = style.em ? 1 : style.size * SCREEN.width / em;
     const shadows = side ? Array.from({ length: 14 }, (_, i) => `${inEm(side.x * (i + 1) / 14)} ${inEm(side.y * (i + 1) / 14)} ${side.color}`)
-        : shadow ? [`${shadow.x}em ${-shadow.y}em ${shadow.blur ?? 0}em ${shadow.color}`] : [];
+        : shadow ? [`${shadow.x * unit}em ${-shadow.y * unit}em ${shadow.blur ?? 0}em ${shadow.color}`] : [];
     const [behind, front] = node.children;
     Object.assign(node.style, {
         fontFamily: `"${style.font}", "Segoe UI", sans-serif`,
