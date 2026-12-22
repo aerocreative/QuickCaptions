@@ -1,7 +1,7 @@
 // Expected values were measured on frames rendered by Resolve, 1080 pixels wide.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { keysFor, motionAt } = require('../plugin/animations.js');
+const { ANIMATION_NAMES, keysFor, motionAt } = require('../plugin/animations.js');
 
 const near = (got, wanted, slack, what) => assert.ok(Math.abs(got - wanted) <= slack, `${what}: ${got}, measured ${wanted}`);
 
@@ -67,7 +67,9 @@ test('Snikky Snake rises and fades letter by letter', () => {
     check(24, 0, first);
     check(25, 1, [[1, 0.267, -60], [3, 0.932, -21.1], [6, 1, 38.9], [7, 1, 36.2], [13, 1, 0]]);
     check(25, 9, [[2, 0.067, -71.8], [4, 0.734, -32.9], [8, 1, 41.4], [11, 1, 15.5], [13, 1, 0]]);
-    check(50, 9, [[2, 0.031, -73.7], [4, 0.364, -54.2], [6, 0.698, -34.8], [8, 1, -15.3], [12, 1, 23.8], [14, 1, 42.3], [18, 1, 25], [24, 1, 0]]);
+    // Twice the frames, the same moments.
+    check(50, 0, first.map(([frame, ...row]) => [frame * 2, ...row]));
+    check(50, 9, [[4, 0.067, -71.8], [8, 0.734, -32.9], [16, 1, 41.4], [22, 1, 15.5], [26, 1, 0]]);
 });
 
 test('Snap Disco goes round once a second', () => {
@@ -81,4 +83,28 @@ test('Snap Disco goes round once a second', () => {
     assert.equal(at(24, 12), 'rgb(128 255 128)');
     assert.equal(at(24, 14), 'rgb(0 255 255)');
     assert.equal(at(24, 38), 'rgb(0 255 255)');
+});
+
+test('every frame rate Resolve offers gives the same motion', () => {
+    for (const rate of [16, 18, 23.976, 24, 25, 29.97, 30, 47.952, 48, 50, 59.94, 60, 72, 95.904, 96, 100, 119.88, 120]) {
+        for (const name of ANIMATION_NAMES) {
+            const seconds = 2;
+            const length = Math.round(seconds * rate);
+            const { letters, ...whole } = keysFor(name, length, rate);
+            const usual = keysFor(name, seconds * 25, 25);
+            const curves = [...Object.entries(whole).map(([part, keys]) => [keys, usual[part]]),
+                ...['opacity', 'rise'].map((part) => [letters?.[part], usual.letters?.[part]])].filter(([keys]) => keys);
+            for (const [keys, wanted] of curves) {
+                keys.forEach(([frame, value], i) => {
+                    if (i) assert.ok(frame > keys[i - 1][0], `${name} at ${rate} fps: two points share frame ${frame}`);
+                    if (i >= wanted.length) return;
+                    assert.deepEqual(value, wanted[i][1], `${name} at ${rate} fps`);
+                    // Nothing is further off than one frame. Snap Disco goes round again and again, so it adds up.
+                    const slack = name === 'Snap Disco' ? 3 : 1;
+                    assert.ok(Math.abs(frame / rate - wanted[i][0] / 25) <= slack * Math.max(1 / rate, 1 / 25), `${name} at ${rate} fps, point ${i}`);
+                });
+            }
+            if (letters) near(letters.delay / rate, 0.2 / 25, 1e-9, `letter delay at ${rate} fps`);
+        }
+    }
 });
