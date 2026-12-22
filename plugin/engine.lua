@@ -40,7 +40,9 @@ local function clockOf(timeline)
     local setting = tostring(timeline:GetSetting("timelineFrameRate"))
     local rate = tonumber(setting:match("[%d.]+"))
     local whole = math.ceil(rate)
-    return { rate = rate, whole = whole, dropped = setting:find("DF") and whole / 15 or 0 }
+    -- Some drop-frame timelines say only "29.97", but their timecode always has a semicolon.
+    local drops = setting:find("DF") or timeline:GetStartTimecode():find(";")
+    return { rate = rate, whole = whole, dropped = drops and whole / 15 or 0 }
 end
 
 -- Drop-frame skips the first numbers of every minute except each tenth one.
@@ -405,7 +407,8 @@ end
 -- Titles can only be put in at the playhead, where they cut into the edit. So they go in after the end of the
 -- timeline, one behind the other, and move into place from there.
 local function placeTitles(timeline, captions, trackIndex, clock, made)
-    if not movePlayhead(timeline, timeline:GetEndFrame(), clock) then stop("title") end
+    -- One frame past it, because sound can end partway through a frame and would be cut there.
+    if not movePlayhead(timeline, timeline:GetEndFrame() + 1, clock) then stop("title") end
     for i = 1, #captions do
         made[i] = timeline:InsertFusionTitleIntoTimeline("Text+") or stop("title")
     end

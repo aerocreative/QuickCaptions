@@ -58,6 +58,7 @@ local function newWorld(options)
     world.placed, world.items = {}, {}
     function timeline:GetSetting(name) return name == "timelineFrameRate" and (options.rate or 24) or 1080 end
     function timeline:GetStartFrame() return world.start end
+    function timeline:GetStartTimecode() return options.starts or "01:00:00:00" end
     function timeline:GetEndFrame() return world.finish end
     function timeline:GetTrackCount(kind) return kind == "video" and #world.video or 1 end
     function timeline:AddTrack() if not options.locked then world.video[#world.video + 1] = { on = true } end return not options.locked end
@@ -165,6 +166,12 @@ for _, code in ipairs({ "01:00:00;00", "01:00:59;29", "01:01:00;02", "01:09:59;2
     run(generate())
     assert(world.timecode == code, code .. " became " .. world.timecode)
 end
+-- Some of those timelines give only the number, and show it in their timecode.
+world = newWorld({ rate = 29.97, starts = "01:00:00;00" })
+world.timecode = "01:01:00;02"
+run(generate())
+assert(world.timecode == "01:01:00;02", "became " .. world.timecode)
+
 Resolve = function() end
 has(run('{name="read"}'), '"problem":"connect"')
 print("engine: all fine")
