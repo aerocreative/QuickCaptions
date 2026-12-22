@@ -13,13 +13,13 @@ local function newText()
         Output = output,
         SaveSettings = function() return { Tools = { Template = { __ctor = "TextPlus", Inputs = { Size = { Value = 0.1 }, StyledText = { Value = "old" }, Red1 = { SourceOp = "x", Value = 1 } } } } } end,
         LoadSettings = function(_, settings) tool.loaded = settings end,
-        GetInput = function(_, name) return name == "Font" and "Open Sans" or nil end,
+        GetInput = function(_, name) return ({ Font = "Open Sans", Size = 0.1 })[name] end,
         SetAttrs = function() end,
     }
     return setmetatable({ tool = tool, target = target, Name = "Template" }, {
         __index = function(_, name)
             if methods[name] then return methods[name] end
-            return tool.inputs[name] or { SetExpression = function(_, text) tool.inputs[name] = text end }
+            return { SetExpression = function(_, text) tool.inputs[name] = text end, GetExpression = function() end, GetConnectedOutput = function() end }
         end,
         __newindex = function(_, name, value) tool.inputs[name] = value end,
     })
@@ -128,6 +128,11 @@ assert(first.text.tool.inputs.StyledText == "one two" and first.text.tool.inputs
 assert(first.text.target.connected == first.Merge.Output)
 assert(first.TextPlus.tool.inputs.Start.keys[20][1] == 0.5 and first.TextPlus.tool.inputs.End.keys[0][1] == 0.5)
 assert(first.TextPlus.tool.inputs.Red1 == 1 and first.TextPlus.tool.inputs.Enabled2 == 0)
+
+-- A size animation is drawn as parts of the size the look has.
+world = newWorld()
+run((generate():gsub("words={}", "words={},motion={scale={{0,0.5},{4,1.1}}}")))
+assert(world.items[2].text.tool.inputs.Size.keys[4][1] == 0.1 * 1.1)
 
 -- A failure halfway takes the new track away again and leaves the old one on.
 world = newWorld({ refuse = 2 })

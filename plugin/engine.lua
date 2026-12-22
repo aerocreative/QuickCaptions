@@ -261,23 +261,90 @@ local function animate(comp, tool, input, keys, kind)
     local spline = comp:BezierSpline({})
     tool[input] = spline
     local table_of_keys = {}
-    for _, key in ipairs(keys) do table_of_keys[key[1]] = { key[2], Flags = { [kind] = true } } end
+    for _, key in ipairs(keys) do table_of_keys[key[1]] = { key[2], Flags = { [kind or "Linear"] = true } } end
     spline:SetKeyFrames(table_of_keys, true)
 end
 
+local function scaled(keys, factor)
+    local result = {}
+    for i, key in ipairs(keys) do result[i] = { key[1], key[2] * factor } end
+    return result
+end
+
+local function valueAt(keys, frame)
+    for i = 2, #keys do
+        local from, to = keys[i - 1], keys[i]
+        if frame < to[1] then return from[2] + (to[2] - from[2]) * (frame - from[1]) / (to[1] - from[1]) end
+    end
+    return keys[#keys][2]
+end
+
+-- Puts a node between the text and everything it goes to.
+local function insertAfter(output, node, input)
+    local targets = output:GetConnectedInputs()
+    node[input] = output
+    for _, target in pairs(targets) do target:ConnectTo(node.Output) end
+end
+
+-- The motion comes from animations.js, already as keyframes.
+local function move(comp, text, motion, job)
+    if motion.scale then
+        if text.Size:GetConnectedOutput() or text.Size:GetExpression() then
+            -- A template that already animates its size keeps doing so inside this.
+            local transform = comp:AddTool("Transform", 3, 1)
+            insertAfter(text.Output, transform, "Input")
+            transform.Pivot = { 0.5, job.height }
+            animate(comp, transform, "Size", motion.scale)
+        else
+            animate(comp, text, "Size", scaled(motion.scale, text:GetInput("Size")))
+        end
+    end
+    if motion.typed then animate(comp, text, "End", motion.typed) end
+    if motion.color then
+        text.Type1 = 0
+        for part, input in ipairs({ "Red1", "Green1", "Blue1" }) do
+            local keys = {}
+            for i, key in ipairs(motion.color) do keys[i] = { key[1], key[2][part] } end
+            animate(comp, text, input, keys)
+        end
+    end
+    if motion.letters then
+        local words = text:GetInput("StyledText")
+        text.StyledText = comp:StyledTextFollower({})
+        local follower = text.StyledText:GetConnectedOutput():GetTool()
+        follower.Text = words
+        follower.Order, follower.DelayType, follower.Delay = 0, 0, motion.letters.delay
+        local path = comp:XYPath({})
+        follower.CharacterOffset = path
+        path = follower.CharacterOffset:GetConnectedOutput():GetTool()
+        path.X = 0
+        animate(comp, path, "Y", motion.letters.rise)
+        for layer = 1, 8 do
+            if text:GetInput("Enabled" .. layer) == 1 then
+                animate(comp, follower, "Opacity" .. layer, scaled(motion.letters.opacity, text:GetInput("Opacity" .. layer)))
+            end
+        end
+    end
+end
+
 -- A second Text+ on top that shows one word at a time in the highlight color. It follows the caption's
--- text, font, size and place, so editing the caption keeps them together.
-local FOLLOWED = { "Font", "Style", "StyledText" }
+-- text, font, size and place, so editing or animating the caption keeps them together.
+local FOLLOWED = { "Font", "Style" }
 local FOLLOWED_NUMBERS = { "Size", "Center", "LineSpacing", "CharacterSpacing", "WordSpacing" }
 
-local function highlight(comp, text, caption, color)
-    local targets = text.Output:GetConnectedInputs()
+local function highlight(comp, text, caption, motion, color)
     local lit = comp:AddTool("TextPlus", 1, 1)
     lit:SetAttrs({ TOOLS_Name = "Highlight" })
-    local look = lookIn(text:SaveSettings())
-    lit:LoadSettings(settingsFor("Highlight", look))
+    lit:LoadSettings(settingsFor(lit.Name, lookIn(text:SaveSettings())))
     for _, input in ipairs(FOLLOWED) do lit[input]:SetExpression(("Text(%s.%s.Value)"):format(text.Name, input)) end
     for _, input in ipairs(FOLLOWED_NUMBERS) do lit[input]:SetExpression(("%s.%s"):format(text.Name, input)) end
+    if motion.letters then
+        -- The same modifier, so both layers of a letter move as one.
+        lit.StyledText = text.StyledText:GetConnectedOutput()
+    else
+        lit.StyledText:SetExpression(("Text(%s.StyledText.Value)"):format(text.Name))
+    end
+    lit.VerticalJustificationNew, lit.HorizontalJustificationNew = CENTERED, CENTERED
 
     -- Only the fill. The caption underneath already has the outline, shadow or box.
     for layer = 2, 8 do lit["Enabled" .. layer] = 0 end
@@ -285,17 +352,23 @@ local function highlight(comp, text, caption, color)
     lit.Red1, lit.Green1, lit.Blue1 = color[1], color[2], color[3]
 
     local first, last = { { 0, 0 } }, { { 0, 0 } }
-    for _, word in ipairs(caption.words) do
+    for i, word in ipairs(caption.words) do
         local frame = word.from - caption.from
         first[#first + 1], last[#last + 1] = { frame, word.first }, { frame, word.last }
+        if motion.typed then
+            -- Lights up only what has been typed so far.
+            local next = caption.words[i + 1]
+            for at = frame, (next and next.from or caption.to) - caption.from - 1 do
+                last[#last + 1] = { at, math.max(word.first, math.min(word.last, valueAt(motion.typed, at))) }
+            end
+        end
     end
     animate(comp, lit, "Start", first, "StepIn")
     animate(comp, lit, "End", last, "StepIn")
 
     local merge = comp:AddTool("Merge", 2, 1)
-    merge.Background = text.Output
+    insertAfter(text.Output, merge, "Background")
     merge.Foreground = lit.Output
-    for _, target in pairs(targets) do target:ConnectTo(merge.Output) end
 end
 
 local function style(item, caption, job, look)
@@ -313,7 +386,9 @@ local function style(item, caption, job, look)
     text.Center = { 0.5, job.height }
     text.VerticalJustificationNew, text.HorizontalJustificationNew = CENTERED, CENTERED
     text.VerticalTopCenterBottom, text.HorizontalLeftCenterRight = 0, 0
-    if job.color then highlight(comp, text, caption, job.color) end
+    local motion = caption.motion or {}
+    move(comp, text, motion, job)
+    if job.color then highlight(comp, text, caption, motion, job.color) end
     comp:Unlock()
     return text:GetInput("Font")
 end

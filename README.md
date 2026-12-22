@@ -1,0 +1,75 @@
+# QuickCaptions
+
+Turns a subtitle track in DaVinci Resolve into styled, animated captions. Each caption is a normal Text+ clip on its own video track, so you can still edit any of them by hand.
+
+![The QuickCaptions window](docs/window.png)
+
+## Install
+
+You need Windows and DaVinci Resolve Studio 21.1 or later (tested on 21.2.2). The free version of Resolve can't run workflow integrations.
+
+1. Download `QuickCaptions-Setup.exe` from the [latest release](https://github.com/aerocreative/DavinciQuickCaptions/releases/latest).
+2. Run it. You don't need admin rights.
+3. In Resolve, open **Preferences > System > General** and set **External scripting using** to **Local**.
+4. Restart Resolve.
+
+Windows will probably say "Windows protected your PC", because the installer isn't signed. Click **More info**, then **Run anyway**. To check the file first, open PowerShell in your Downloads folder and type `Get-FileHash QuickCaptions-Setup.exe`. The code should match the `.sha256` file on the release page.
+
+## Make captions
+
+1. Open your timeline and make subtitles with **Timeline > Create Subtitles from Audio**. Fix any wrong words now, while they're still subtitles.
+2. Go to **Workspace > Workflow Integrations > QuickCaptions**.
+3. Pick a look, an animation, a position and how many characters fit on a line.
+4. Click **Generate captions**.
+
+The captions go on a new video track called QuickCaptions, and the subtitle track is switched off so you don't see both. If you change your mind, change the settings and generate again. You get another track, and the older one is switched off but never changed or deleted.
+
+To caption only part of the timeline, set In and Out first.
+
+## Save your own look
+
+1. Style a Text+ clip the way you want it.
+2. Park the playhead on it.
+3. Click **Save** next to **Font and shading** and give it a name.
+
+It's now in the list in every project. Your looks are files in `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\QuickCaptions Styles`. Delete a file there to remove a look, or give it to someone else to put in their own folder.
+
+**Preset**, at the top of the window, saves everything in the window except the subtitle track.
+
+If you have title templates in a media pool bin called "Snap Captions", they show up in the list too. None come with QuickCaptions.
+
+## Highlight words
+
+Switch on **Highlight words** to light up each word as it's said. The first time, Resolve listens to the timeline to find out when each word is spoken, which can take a minute. That replaces the timeline's own transcript. Transcripts on your clips aren't touched.
+
+If you've rewritten a caption so it no longer matches what was said, its timing is estimated from the length of the words.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "QuickCaptions can't reach Resolve" | Set **External scripting using** to **Local** (step 3 of the install) |
+| Captions are blank | The font isn't on your PC. Install it, restart Resolve and generate again |
+| "This runs into the like and share buttons" | Use fewer characters per line, or another position |
+| QuickCaptions isn't in the Workspace menu | Restart Resolve, and check that it's the Studio version |
+
+## Update or remove
+
+To update, run the newer installer. Your looks, presets and settings stay. To remove it, go to **Settings > Apps > Installed apps** in Windows. Your looks and the fonts stay on the PC.
+
+## How it's built
+
+There's nothing to compile. Resolve runs the files in `plugin/` as they are, and nothing in them uses the internet.
+
+| File | What it does |
+|---|---|
+| `main.js`, `preload.js` | Open the window and connect it to the rest |
+| `window.js`, `index.html`, `window.css` | The window |
+| `captions.js` | Line wrapping, gaps, letter case and word timing |
+| `animations.js` | The animations, as keyframes for both the preview and Resolve |
+| `engine.lua` | Everything that happens inside Resolve |
+| `store.js` | Looks, presets and settings on disk |
+
+Run the tests with `node --test` and `luajit test/engine.test.lua`. GitHub builds the installer after every push. To release a version, change it in `plugin/package.json` and `plugin/manifest.xml`, then publish a release with a tag such as `v3.0.0`.
+
+The fonts in the installer (Bangers, Hind, Montserrat, Roboto) and in the window (Open Sans) come from Google Fonts under the SIL Open Font License. See `plugin/font-licenses.txt`.
