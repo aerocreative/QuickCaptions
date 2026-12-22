@@ -28,7 +28,7 @@ end
 local function newWorld(options)
     options = options or {}
     local world = { video = { { name = "V1", on = true, items = {} }, { name = "QuickCaptions", on = true, items = {} } }, subtitleOn = true,
-        playhead = options.playhead or 86410, start = 86400, finish = 87000, marks = { video = { ["in"] = 24, out = 200 } }, dropped = 0, inserted = 0 }
+        playhead = options.playhead or 86410, start = 86400, finish = 87000, page = "deliver", marks = { video = { ["in"] = 24, out = 200 } }, dropped = 0, inserted = 0 }
     local timeline = { GetUniqueId = function() return "t" end }
     local function item(track, from)
         local it = { track = track, from = from, to = from + 120, text = newText() }
@@ -76,6 +76,7 @@ local function newWorld(options)
         return true
     end
     function timeline:InsertFusionTitleIntoTimeline()
+        assert(world.page == "edit", "not on the Edit page")
         assert(not next(world.marks), "In and Out were still set")
         world.inserted, world.stuck = world.inserted + 1, true
         local new = item(1, world.finish + (world.inserted - 1) * 120)
@@ -89,6 +90,7 @@ local function newWorld(options)
     local project = { GetCurrentTimeline = function() return timeline end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
     _G.Resolve = function()
         return { GetProjectManager = function() return { GetCurrentProject = function() return project end } end,
+            GetCurrentPage = function() return world.page end, OpenPage = function(_, page) world.page = page end,
             Fusion = function() return { FontManager = { GetFontList = function() return options.fonts or { ["Open Sans"] = {} } end } } end }
     end
     return world
@@ -122,6 +124,7 @@ for i, frames in ipairs({ { 86400, 86450 }, { 86450, 86700 } }) do
     assert(it.track == 3 and it.from == frames[1] and it.to == frames[2] and it.color == "Green")
 end
 assert(world.video[3].name == "QuickCaptions" and world.video[3].on and not world.video[2].on and world.video[1].on and not world.subtitleOn)
+assert(world.page == "deliver", "went back to the page it started on")
 assert(world.timecode == "01:00:00:10" and world.marks.video["in"] == 24 and world.marks.video.out == 200)
 local first = world.items[1]
 assert(first.text.tool.inputs.StyledText == "one two" and first.text.tool.inputs.Center[2] == 0.36)

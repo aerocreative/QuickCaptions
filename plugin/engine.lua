@@ -440,6 +440,10 @@ function jobs.generate(job)
         look = lookIn(bmd.fileexists(job.look) and bmd.readfile(job.look)) or stop("look")
     end
 
+    -- Titles only go in reliably on the Edit page. On the Deliver page the playhead can refuse to move.
+    local page = resolve:GetCurrentPage()
+    if page ~= "edit" then resolve:OpenPage("edit") end
+
     local clock = clockOf(timeline)
     local playhead = toFrame(timeline:GetCurrentTimecode(), clock)
     local marks = timeline:GetMarkInOut() or {}
@@ -452,11 +456,15 @@ function jobs.generate(job)
             if mark["in"] and mark.out then timeline:SetMarkInOut(mark["in"], mark.out, kind) end
         end
         movePlayhead(timeline, playhead, clock)
+        if page ~= "edit" then resolve:OpenPage(page) end
     end
 
     timeline:AddTrack("video")
     local trackIndex = before + 1
-    if timeline:GetTrackCount("video") ~= trackIndex then stop("track") end
+    if timeline:GetTrackCount("video") ~= trackIndex then
+        putBack()
+        stop("track")
+    end
 
     local font
     local fine, problem = pcall(function()
