@@ -183,7 +183,7 @@ local NOT_LOOK = {
 local function lookIn(settings)
     for _, tool in pairs(settings and settings.Tools or {}) do
         if type(tool) == "table" and tool.__ctor == "TextPlus" then
-            local inputs = { __ctor = "ordered" }
+            local inputs = {}
             for name, input in pairs(tool.Inputs or {}) do
                 if type(input) == "table" and input.Value ~= nil and not input.SourceOp and not input.Expression and not NOT_LOOK[name] then
                     inputs[name] = input
@@ -461,7 +461,7 @@ function jobs.generate(job)
     local function putBack()
         timeline:ClearMarkInOut("all")
         for kind, mark in pairs(marks) do
-            if mark["in"] and mark.out then timeline:SetMarkInOut(mark["in"], mark.out, kind) end
+            if mark["in"] or mark.out then timeline:SetMarkInOut(mark["in"], mark.out, kind) end
         end
         movePlayhead(timeline, playhead, clock)
         if page ~= "edit" then resolve:OpenPage(page) end

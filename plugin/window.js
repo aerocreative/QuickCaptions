@@ -104,7 +104,8 @@ function dress(node, style, width) {
     const em = style.em ?? 0.8 * style.size * SCREEN.width / ratio;
     const inEm = (pixels) => `${pixels / em}em`;
     // The outline is drawn on both sides of the letter's edge, and the letter covers the inner half.
-    const outline = style.outline && (style.outline.pixels ? inEm(2 * style.outline.pixels) : `${style.outline.thickness}em`);
+    // Text+ adds half of Thickness x Size x the frame's width on each side.
+    const outline = style.outline && (style.outline.pixels ? inEm(2 * style.outline.pixels) : inEm(style.outline.thickness * style.size * SCREEN.width));
     const { shadow, side, box } = style;
     const shadows = side ? Array.from({ length: 14 }, (_, i) => `${inEm(side.x * (i + 1) / 14)} ${inEm(side.y * (i + 1) / 14)} ${side.color}`)
         : shadow ? [`${shadow.x}em ${-shadow.y}em ${shadow.blur ?? 0}em ${shadow.color}`] : [];
