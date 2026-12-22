@@ -12,7 +12,8 @@ local function newText()
     local methods = {
         Output = output,
         SaveSettings = function() return { Tools = { Template = { __ctor = "TextPlus", Inputs = { Size = { Value = 0.1 }, StyledText = { Value = "old" }, Red1 = { SourceOp = "x", Value = 1 } } } } } end,
-        LoadSettings = function(_, settings) tool.loaded = settings end,
+        -- Like Resolve, loading settings takes the size off the timeline's.
+        LoadSettings = function(_, settings) tool.loaded = settings; tool.inputs.UseFrameFormatSettings = 0 end,
         GetInput = function(_, name) return ({ Font = "Open Sans", Size = 0.1 })[name] end,
         SetAttrs = function() end,
     }
@@ -130,6 +131,7 @@ local first = world.items[1]
 assert(first.text.tool.inputs.StyledText == "one two" and first.text.tool.inputs.Center[2] == 0.36)
 assert(first.text.target.connected == first.Merge.Output)
 assert(first.TextPlus.tool.inputs.Start.keys[20][1] == 0.5 and first.TextPlus.tool.inputs.End.keys[0][1] == 0.5)
+assert(first.TextPlus.tool.inputs.UseFrameFormatSettings == 1, "the highlighted word is drawn at the timeline's size")
 assert(first.TextPlus.tool.inputs.Red1 == 1 and first.TextPlus.tool.inputs.Enabled2 == 0)
 
 -- A size animation is drawn as parts of the size the look has.

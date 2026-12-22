@@ -34,7 +34,7 @@ function describe(setting) {
         size: read('Size', 0.09),
         lineSpacing: read('LineSpacing', 1),
         fill: css(color(1, [1, 1, 1])),
-        outline: second && !boxed ? { color: css(second), thickness: read('Thickness2', 0.2) } : null,
+        outline: second && !boxed ? { color: css(second), thickness: read('Thickness2', 0.02) } : null,
         box: second && boxed ? { color: css({ ...second, alpha: 1 }), alpha: second.alpha, round: read('Round2', 0) } : null,
         shadow: read('Enabled3', 0) ? { color: css(color(3, [0, 0, 0])), x: Number(x), y: Number(y) } : null,
     };

@@ -233,14 +233,22 @@ local function dropBanner(text)
         end
     end
     for _, name in ipairs(banner) do controls[name] = nil end
+    local ownSize = text:GetInput("UseFrameFormatSettings")
     text.UserControls = controls
     text = text:Refresh()
     text:LoadSettings(settings)
+    text.UseFrameFormatSettings = ownSize
     return text
 end
 
 local function settingsFor(name, inputs)
     return { Tools = { [name] = { __ctor = "TextPlus", Inputs = inputs } } }
+end
+
+-- Loading settings makes the text node 320x240, so it goes back to the timeline's size afterwards.
+local function wear(text, look)
+    text:LoadSettings(settingsFor(text.Name, look))
+    text.UseFrameFormatSettings = 1
 end
 
 function jobs.save(job)
@@ -335,7 +343,7 @@ local FOLLOWED_NUMBERS = { "Size", "Center", "LineSpacing", "CharacterSpacing", 
 local function highlight(comp, text, caption, motion, color)
     local lit = comp:AddTool("TextPlus", 1, 1)
     lit:SetAttrs({ TOOLS_Name = "Highlight" })
-    lit:LoadSettings(settingsFor(lit.Name, lookIn(text:SaveSettings())))
+    wear(lit, lookIn(text:SaveSettings()))
     for _, input in ipairs(FOLLOWED) do lit[input]:SetExpression(("Text(%s.%s.Value)"):format(text.Name, input)) end
     for _, input in ipairs(FOLLOWED_NUMBERS) do lit[input]:SetExpression(("%s.%s"):format(text.Name, input)) end
     if motion.letters then
@@ -381,7 +389,7 @@ local function style(item, caption, job, look)
     end
     if job.template then text = dropBanner(text) end
     comp:Lock()
-    if look then text:LoadSettings(settingsFor(text.Name, look)) end
+    if look then wear(text, look) end
     text.StyledText = caption.text
     text.Center = { 0.5, job.height }
     text.VerticalJustificationNew, text.HorizontalJustificationNew = CENTERED, CENTERED
