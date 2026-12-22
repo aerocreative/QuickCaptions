@@ -76,10 +76,17 @@ optgroup option { color: var(--text); }
 .picture { background: var(--picture); border-radius: var(--inner); overflow: hidden; }
 #preview { display: grid; place-items: center; width: 100%; height: 128px; padding: 0; }
 #preview:hover { background: #5d6067; }
-#sample, #caption { text-align: center; white-space: pre; line-height: normal; }
-#sample, #caption > span { padding: .08em .16em; border-radius: var(--round); background: var(--box); box-decoration-break: clone; }
+/* Everything around the letters is a layer of its own behind them, so a line's box or a letter's outline
+   never covers the letters next to it. Both layers hold the same text and sit exactly on each other. */
+#sample, #caption { position: relative; display: block; text-align: center; white-space: pre; line-height: normal; }
 #sample { font-size: 28px; }
-#sample span { display: inline-block; white-space: pre; }
+.behind { position: absolute; inset: 0; }
+.front { position: relative; }
+.behind, .front { display: block; }
+.lines { padding: var(--pad); border-radius: var(--round); box-decoration-break: clone; }
+.behind .lines { background: var(--box); }
+#sample .lines { display: inline-block; }
+#sample .lines span { display: inline-block; white-space: pre; }
 
 .switch { appearance: none; width: 40px; height: 24px; border-radius: 12px; background: #6b6b74; padding: 3px; transition: background .12s; }
 .switch::before { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: translate .12s; }

@@ -57,7 +57,7 @@ const option = (value, label = value) => element('option', { value, textContent:
 function lookFrom(value) {
     const [, kind = '', name = 'Plain Text+'] = value.match(/^(look|template):(.*)$/s) ?? [];
     if (!kind) return { kind, name, style: PLAIN };
-    return { kind, name, style: (kind === 'look' ? looks : templateLooks)[name] ?? null };
+    return { kind, name, style: (kind === 'look' ? looks[name] : templateLooks[name] ?? KNOWN_TEMPLATES[name]) ?? null };
 }
 
 const track = () => (timeline?.problem ? null : timeline?.tracks[settings.track] ?? null);
@@ -89,55 +89,82 @@ function lineRatio(style) {
     return lineRatios.get(key);
 }
 
+// Two copies of the same text: see .behind and .front in window.css.
+function layers(makeText) {
+    return ['behind', 'front'].map((className) => element('span', { className, ariaHidden: className === 'behind' ? 'true' : null }, [
+        element('span', { className: 'lines' }, makeText(className === 'front')),
+    ]));
+}
+
 // `width` is the width of the drawn video frame. Without it the letters keep a fixed size.
+// A look read from Resolve has a Text+ size. A known template has measured pixels instead, on a frame 1080 wide.
 function dress(node, style, width) {
     const ratio = lineRatio(style);
     // One line of Text+ is 0.8 x Size x the frame's width tall, whatever the font.
-    const size = width ? 0.8 * style.size * width / ratio : 28;
+    const em = style.em ?? 0.8 * style.size * SCREEN.width / ratio;
+    const inEm = (pixels) => `${pixels / em}em`;
+    // The outline is drawn on both sides of the letter's edge, and the letter covers the inner half.
+    const outline = style.outline && (style.outline.pixels ? inEm(2 * style.outline.pixels) : `${style.outline.thickness}em`);
+    const { shadow, side, box } = style;
+    const shadows = side ? Array.from({ length: 14 }, (_, i) => `${inEm(side.x * (i + 1) / 14)} ${inEm(side.y * (i + 1) / 14)} ${side.color}`)
+        : shadow ? [`${shadow.x}em ${-shadow.y}em ${shadow.blur ?? 0}em ${shadow.color}`] : [];
+    const [behind, front] = node.children;
     Object.assign(node.style, {
         fontFamily: `"${style.font}", "Segoe UI", sans-serif`,
         fontWeight: style.weight,
         fontStyle: style.italic ? 'italic' : 'normal',
-        fontSize: `${size}px`,
-        lineHeight: width ? ratio * style.lineSpacing : '',
-        color: style.fill,
-        paintOrder: 'stroke fill',
-        webkitTextStroke: style.outline ? `${style.outline.thickness}em ${style.outline.color}` : '',
-        textShadow: style.shadow ? `${style.shadow.x}em ${-style.shadow.y}em ${style.shadow.color}` : '',
+        fontSize: `${width ? em * width / SCREEN.width : 28}px`,
+        lineHeight: width ? style.line / style.em || ratio * style.lineSpacing : '',
     });
-    node.style.setProperty('--box', style.box?.color ?? 'transparent');
-    node.style.setProperty('--round', `${(style.box?.round ?? 0) / 2}em`);
+    front.style.color = style.fill;
+    Object.assign(behind.style, {
+        color: outline ? style.outline.color : 'transparent',
+        webkitTextStroke: outline ? `${outline} ${style.outline.color}` : '',
+        textShadow: shadows.join(', '),
+        // On the whole layer, so boxes that overlap don't get darker there.
+        opacity: box?.alpha ?? 1,
+    });
+    node.style.setProperty('--box', box?.color ?? 'transparent');
+    node.style.setProperty('--round', box?.corner ? inEm(box.corner) : `${(box?.round ?? 0) / 2}em`);
+    node.style.setProperty('--pad', box?.pad ? box.pad.map(inEm).join(' ') : '.08em .16em');
 }
 
 // ------------------------------------------------------------------ the preview box
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const letters = [];
-const player = { look: '', animation: 'None', startedAt: 0, looping: false, playing: false, request: 0 };
+const player = { keys: {}, request: 0 };
 const [sampleCaption] = makeCaptions(
     { subtitles: [{ text: SAMPLE, from: 0, to: PREVIEW.length }] },
     { limit: 42, removed: [], letterCase: '', gaps: 'all', maxFill: 1 });
 
 function buildSample() {
-    SAMPLE.split(' ').forEach((word, i) => {
-        if (i) $('sample').append(' ');
-        const spans = [...word].map((letter) => element('span', { textContent: letter }));
-        spans.forEach((span) => letters.push({ span, word: i }));
-        $('sample').append(element('span', {}, spans));
-    });
+    // One entry for every character with its element in both layers. Spaces count toward the timing too.
+    [...SAMPLE].forEach((letter, i) => letters.push({ word: SAMPLE.slice(0, i).split(' ').length - 1, spans: [] }));
+    $('sample').append(...layers(() => [...SAMPLE].map((letter, i) => {
+        const span = element('span', { textContent: letter });
+        letters[i].spans.push(span);
+        return span;
+    })));
 }
 
 function drawSample(frame) {
     const lit = settings.highlight ? sampleCaption.starts.findLastIndex((start) => start <= frame) : -1;
-    const motion = motionAt(player.animation, frame, { length: PREVIEW.length, fps: PREVIEW.fps, letters: letters.length });
+    const motion = motionAt(player.keys, frame, letters.length);
     $('sample').style.scale = motion.scale;
-    $('sample').style.opacity = motion.opacity;
-    letters.forEach(({ span, word }, i) => {
-        const { shown = 1, rise = 0, color = '' } = motion.letter?.(i) ?? {};
-        span.style.opacity = shown;
-        span.style.translate = rise ? `0 ${rise}em` : '';
-        span.style.color = word === lit ? settings.highlightColor : color;
+    letters.forEach(({ word, spans }, i) => {
+        const { opacity, rise } = motion.letter(i);
+        for (const span of spans) {
+            span.style.opacity = opacity;
+            // In Resolve the rise goes by the width of the frame, which is about 14 letters at this size.
+            span.style.translate = rise ? `0 ${-rise * 14}em` : '';
+        }
+        spans[1].style.color = word === lit ? settings.highlightColor : motion.color ?? '';
     });
+}
+
+function setAnimation(name) {
+    player.keys = keysFor(name, PREVIEW.length, PREVIEW.fps);
 }
 
 function play({ loop = false, asked = false } = {}) {
@@ -173,24 +200,19 @@ function drawScreen() {
     const longest = captions.reduce((best, caption) => (!best || plainText(caption).length > plainText(best).length ? caption : best), null);
     const lines = (longest ?? makeCaptions({ subtitles: [{ text: EXAMPLE, from: 0, to: 9 }] }, settings)[0])?.lines ?? [];
     const words = lines.flat();
-    let index = 0;
-    const text = element('span');
-    lines.forEach((line, row) => {
-        if (row) text.append('\n');
-        line.forEach((word, i) => {
-            if (i) text.append(' ');
-            const span = element('span', { textContent: word });
-            if (settings.highlight && index++ === Math.floor(words.length / 2)) span.style.color = settings.highlightColor;
-            text.append(span);
-        });
-    });
-    $('caption').replaceChildren(text);
+    const middle = settings.highlight ? Math.floor(words.length / 2) : -1;
+    const text = lines.flatMap((line, row) => line.map((word, i) => word + (i < line.length - 1 ? ' ' : row < lines.length - 1 ? '\n' : '')));
+    $('caption').replaceChildren(...layers((front) => text.map((word, i) => {
+        const span = element('span', { textContent: word });
+        if (front && i === middle) span.style.color = settings.highlightColor;
+        return span;
+    })));
     const phone = $('caption').parentElement.getBoundingClientRect();
     dress($('caption'), style ?? PLAIN, phone.width);
     $('caption').style.top = `${100 * (1 - SPOTS[settings.spot])}%`;
 
     const scale = SCREEN.width / phone.width;
-    const box = text.getBoundingClientRect();
+    const box = $('caption').querySelector('.front .lines').getBoundingClientRect();
     const area = {
         left: (box.left - phone.left) * scale, right: (box.right - phone.left) * scale,
         top: (box.top - phone.top) * scale, bottom: (box.bottom - phone.top) * scale,
@@ -304,7 +326,7 @@ function redraw() {
 }
 
 function settle() {
-    player.animation = settings.animation;
+    setAnimation(settings.animation);
     showLook(settings.look);
     cancelAnimationFrame(player.request);
     drawSample(PREVIEW.length - 1);
@@ -368,7 +390,7 @@ async function generate() {
             [kind || 'plain']: kind ? name : true,
             height: SPOTS[settings.spot],
             color: settings.highlight ? hexToRgb(settings.highlightColor) : undefined,
-            captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption, timeline.rate) })),
+            captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption.to - caption.from, timeline.rate) })),
         });
         finished = answer.problem ? problemText(answer)
             : answer.missingFont ? `Done, but this PC doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
@@ -451,7 +473,7 @@ function build() {
 
 function listen() {
     previewWhileOpen($('look'), (value) => { showLook(value); }, settle);
-    previewWhileOpen($('animation'), (name) => { player.animation = name; play({ loop: true }); }, settle);
+    previewWhileOpen($('animation'), (name) => { setAnimation(name); play({ loop: true }); }, settle);
     const chosen = (changes) => { change(changes); settle(); play(); };
     $('look').addEventListener('change', () => chosen({ look: $('look').value }));
     $('animation').addEventListener('change', () => chosen({ animation: $('animation').value }));

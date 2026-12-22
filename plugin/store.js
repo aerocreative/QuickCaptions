@@ -24,7 +24,7 @@ function describe(setting) {
     });
     const css = ({ rgb, alpha }) => `rgb(${rgb.join(' ')} / ${alpha})`;
     const [, x = 0.05, y = -0.05] = setting.match(/\bOffset3 = Input \{\s*Value = \{\s*(-?[\d.e-]+),\s*(-?[\d.e-]+)/) ?? [];
-    const second = read('Enabled2', 0) ? css(color(2, [1, 0, 0])) : null;
+    const second = read('Enabled2', 0) ? color(2, [1, 0, 0]) : null;
     const boxed = read('ElementShape2', 1) >= 2;
     const face = read('Style', 'Semibold');
     return {
@@ -34,8 +34,8 @@ function describe(setting) {
         size: read('Size', 0.09),
         lineSpacing: read('LineSpacing', 1),
         fill: css(color(1, [1, 1, 1])),
-        outline: second && !boxed ? { color: second, thickness: read('Thickness2', 0.2) } : null,
-        box: second && boxed ? { color: second, round: read('Round2', 0) } : null,
+        outline: second && !boxed ? { color: css(second), thickness: read('Thickness2', 0.2) } : null,
+        box: second && boxed ? { color: css({ ...second, alpha: 1 }), alpha: second.alpha, round: read('Round2', 0) } : null,
         shadow: read('Enabled3', 0) ? { color: css(color(3, [0, 0, 0])), x: Number(x), y: Number(y) } : null,
     };
 }
