@@ -1,0 +1,431 @@
+-- Does the work inside Resolve. main.js starts this in Resolve's own script host (fuscript), sends one
+-- job on standard input and reads the answer from standard output, one "QC {json}" line at a time.
+-- Frames are timeline frames, so they include the timeline's start timecode.
+
+local TRACK_NAME = "QuickCaptions"
+local TEMPLATE_BIN = "Snap Captions"
+local CENTERED = 3 -- the "use the slider" setting of Text+'s justify buttons, with the slider at 0
+
+---------------------------------------------------------------- answers
+
+local ESCAPES = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+
+local function json(value)
+    if type(value) == "string" then
+        return '"' .. value:gsub('[%c"\\]', function(char) return ESCAPES[char] or ("\\u%04x"):format(char:byte()) end) .. '"'
+    elseif type(value) ~= "table" then
+        return tostring(value)
+    end
+    local parts = {}
+    if value.list then
+        for i, item in ipairs(value.list) do parts[i] = json(item) end
+        return "[" .. table.concat(parts, ",") .. "]"
+    end
+    for key, item in pairs(value) do parts[#parts + 1] = json(key) .. ":" .. json(item) end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+local function say(value)
+    print("QC " .. json(value))
+    io.stdout:flush()
+end
+
+-- Stops the job with a problem the window has a message for.
+local function stop(problem) error({ problem = problem }, 0) end
+
+---------------------------------------------------------------- time
+
+-- Resolve gives most frame rates as a number, and drop-frame ones as text such as "29.97 DF".
+local function clockOf(timeline)
+    local setting = tostring(timeline:GetSetting("timelineFrameRate"))
+    local rate = tonumber(setting:match("[%d.]+"))
+    local whole = math.ceil(rate)
+    return { rate = rate, whole = whole, dropped = setting:find("DF") and whole / 15 or 0 }
+end
+
+-- Drop-frame skips the first numbers of every minute except each tenth one.
+local function toFrame(timecode, clock)
+    local h, m, s, f = timecode:match("(%d+)%D(%d+)%D(%d+)%D(%d+)")
+    local minutes = h * 60 + m
+    return (minutes * 60 + s) * clock.whole + f - clock.dropped * (minutes - math.floor(minutes / 10))
+end
+
+local function toTimecode(frame, clock)
+    if clock.dropped > 0 then
+        local perMinute = clock.whole * 60 - clock.dropped
+        local perTen = perMinute * 10 + clock.dropped
+        local tens, rest = math.floor(frame / perTen), frame % perTen
+        frame = frame + clock.dropped * 9 * tens
+        if rest >= clock.whole * 60 then
+            frame = frame + clock.dropped * (1 + math.floor((rest - clock.whole * 60) / perMinute))
+        end
+    end
+    local seconds = math.floor(frame / clock.whole)
+    return ("%02d:%02d:%02d%s%02d"):format(math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60,
+        clock.dropped > 0 and ";" or ":", frame % clock.whole)
+end
+
+-- Right after titles go in, Resolve can say yes and leave the playhead where it was.
+local function movePlayhead(timeline, frame, clock)
+    for _ = 1, 10 do
+        timeline:SetCurrentTimecode(toTimecode(frame, clock))
+        if toFrame(timeline:GetCurrentTimecode(), clock) == frame then return true end
+    end
+    return false
+end
+
+---------------------------------------------------------------- reading the project
+
+local function open()
+    local resolve = Resolve and Resolve()
+    if not resolve then stop("connect") end
+    local project = resolve:GetProjectManager():GetCurrentProject()
+    local timeline = project and project:GetCurrentTimeline()
+    if not timeline then stop("timeline") end
+    return resolve, project, timeline
+end
+
+local function findBin(folder, name)
+    for _, child in ipairs(folder:GetSubFolderList() or {}) do
+        local found = child:GetName() == name and child or findBin(child, name)
+        if found then return found end
+    end
+end
+
+local function templatesIn(project)
+    local bin = findBin(project:GetMediaPool():GetRootFolder(), TEMPLATE_BIN)
+    local templates = {}
+    for _, clip in ipairs(bin and bin:GetClipList() or {}) do
+        -- Titles are made by Resolve, so unlike sounds and footage they have no file.
+        if clip:GetClipProperty("File Path") == "" and clip:GetClipProperty("Type"):find("Title") then
+            templates[#templates + 1] = clip
+        end
+    end
+    return templates
+end
+
+local jobs = {}
+
+function jobs.read()
+    local _, project, timeline = open()
+    local clock = clockOf(timeline)
+    local tracks, templates = {}, {}
+    for index = 1, timeline:GetTrackCount("subtitle") do
+        local subtitles = {}
+        for i, item in ipairs(timeline:GetItemListInTrack("subtitle", index) or {}) do
+            subtitles[i] = { text = item:GetName(), from = item:GetStart(), to = item:GetEnd() }
+        end
+        tracks[index] = { name = timeline:GetTrackName("subtitle", index), on = timeline:GetIsTrackEnabled("subtitle", index), subtitles = { list = subtitles } }
+    end
+    for i, clip in ipairs(templatesIn(project)) do templates[i] = clip:GetName() end
+
+    -- In and Out count from the start of the timeline, and Out is the last frame inside.
+    local marks = (timeline:GetMarkInOut() or {}).video or {}
+    local range
+    if marks["in"] and marks.out then
+        range = { from = timeline:GetStartFrame() + marks["in"], to = timeline:GetStartFrame() + marks.out + 1 }
+    end
+    return {
+        id = timeline:GetUniqueId(),
+        name = timeline:GetName(),
+        rate = clock.rate,
+        width = tonumber(timeline:GetSetting("timelineResolutionWidth")),
+        height = tonumber(timeline:GetSetting("timelineResolutionHeight")),
+        tracks = { list = tracks },
+        templates = { list = templates },
+        range = range,
+    }
+end
+
+---------------------------------------------------------------- hearing words
+
+function jobs.listen()
+    local _, project, timeline = open()
+    local clock = clockOf(timeline)
+    local clip = timeline:GetMediaPoolItem()
+    -- A timeline keeps its old transcript after an edit until it is cleared.
+    clip:ClearTranscription(true)
+    if not clip:TranscribeAudio(false, true) then return { words = { list = {} } } end
+
+    local shown
+    while true do
+        local status = project:GetTranscribeAudioStatus() or {}
+        if status.Error or status.JobStatus == "Failed" or status.JobStatus == "Cancelled" then return { words = { list = {} } } end
+        if status.JobStatus == "Complete" then break end
+        local percent = status.CompletionPercentage
+        if percent and percent ~= shown then say({ progress = percent }) end
+        shown = percent
+        bmd.wait(0.5)
+    end
+
+    local words = {}
+    for _, segment in ipairs((clip:GetTranscription(true) or {}).segments or {}) do
+        for _, word in ipairs(segment.words or {}) do
+            local timed = (word.start or ""):find("%d") and (word["end"] or ""):find("%d")
+            if timed and word.text ~= "(...)" then
+                words[#words + 1] = { text = word.text, from = toFrame(word.start, clock), to = toFrame(word["end"], clock) }
+            end
+        end
+    end
+    return { words = { list = words } }
+end
+
+---------------------------------------------------------------- looks
+
+-- What the window decides, so a look never brings its own.
+local NOT_LOOK = {
+    StyledText = true, Center = true, Start = true, End = true, Width = true, Height = true, Depth = true,
+    UseFrameFormatSettings = true, GlobalIn = true, GlobalOut = true,
+    VerticalTopCenterBottom = true, HorizontalLeftCenterRight = true, VerticalJustificationNew = true, HorizontalJustificationNew = true,
+}
+
+-- Keeps the plain values of the Text+ in some settings. Animated and connected ones belong to its old clip.
+local function lookIn(settings)
+    for _, tool in pairs(settings and settings.Tools or {}) do
+        if type(tool) == "table" and tool.__ctor == "TextPlus" then
+            local inputs = { __ctor = "ordered" }
+            for name, input in pairs(tool.Inputs or {}) do
+                if type(input) == "table" and input.Value ~= nil and not input.SourceOp and not input.Expression and not NOT_LOOK[name] then
+                    inputs[name] = input
+                end
+            end
+            return inputs
+        end
+    end
+end
+
+local function firstText(item)
+    local comp = item:GetFusionCompCount() > 0 and item:GetFusionCompByIndex(1)
+    return comp and comp:GetToolList(false, "TextPlus")[1], comp
+end
+
+-- Templates can carry a banner in the Inspector: pictures in labels, buttons that open web pages, and the lines
+-- between them. Everything else in there stays, because the template's other nodes read it.
+local function isBanner(control)
+    local words = tostring(control.LINKS_Name) .. tostring(control.BTNCS_Execute)
+    local picture = control.INPID_InputControl == "LabelControl" and words:find("<img", 1, true)
+    local link = control.INPID_InputControl == "ButtonControl" and (words:find("http", 1, true) or words:find("openurl", 1, true))
+    return (picture or link) and true or false
+end
+
+local function dropBanner(text)
+    local controls = text.UserControls
+    local order, banner = {}, {}
+    for name, control in pairs(controls or {}) do
+        if type(control) == "table" then order[#order + 1] = name end
+    end
+    for i, name in ipairs(order) do
+        local line = controls[name].INPID_InputControl == "SeparatorControl"
+        local before, after = controls[order[i - 1]], controls[order[i + 1]]
+        if isBanner(controls[name]) or line and (before and isBanner(before) or after and isBanner(after)) then banner[#banner + 1] = name end
+    end
+    if #banner == 0 then return text end
+
+    -- The controls only go away with a refresh, which resets the shading and hands back a new node.
+    local settings = text:SaveSettings()
+    for _, tool in pairs(settings.Tools) do
+        for name, input in pairs(type(tool) == "table" and tool.Inputs or {}) do
+            -- Loading a connected input would cut its connection.
+            if type(input) == "table" and input.SourceOp then tool.Inputs[name] = nil end
+        end
+        if type(tool) == "table" and tool.UserControls then
+            for _, name in ipairs(banner) do tool.UserControls[name] = nil end
+        end
+    end
+    for _, name in ipairs(banner) do controls[name] = nil end
+    text.UserControls = controls
+    text = text:Refresh()
+    text:LoadSettings(settings)
+    return text
+end
+
+local function settingsFor(name, inputs)
+    return { Tools = { [name] = { __ctor = "TextPlus", Inputs = inputs } } }
+end
+
+function jobs.save(job)
+    local _, _, timeline = open()
+    local item = timeline:GetCurrentVideoItem()
+    local text = item and firstText(item)
+    if not text then stop("park") end
+    local look = lookIn(text:SaveSettings())
+    if not look or not bmd.writefile(job.file, settingsFor("Look", look)) then stop("write") end
+    return { saved = true }
+end
+
+---------------------------------------------------------------- captions
+
+-- keys: { { frame, value }, ... } with frames counted from the start of the caption.
+-- `kind` is "Linear", or "StepIn" to hold each value until the next key.
+local function animate(comp, tool, input, keys, kind)
+    local spline = comp:BezierSpline({})
+    tool[input] = spline
+    local table_of_keys = {}
+    for _, key in ipairs(keys) do table_of_keys[key[1]] = { key[2], Flags = { [kind] = true } } end
+    spline:SetKeyFrames(table_of_keys, true)
+end
+
+-- A second Text+ on top that shows one word at a time in the highlight color. It follows the caption's
+-- text, font, size and place, so editing the caption keeps them together.
+local FOLLOWED = { "Font", "Style", "StyledText" }
+local FOLLOWED_NUMBERS = { "Size", "Center", "LineSpacing", "CharacterSpacing", "WordSpacing" }
+
+local function highlight(comp, text, caption, color)
+    local targets = text.Output:GetConnectedInputs()
+    local lit = comp:AddTool("TextPlus", 1, 1)
+    lit:SetAttrs({ TOOLS_Name = "Highlight" })
+    local look = lookIn(text:SaveSettings())
+    lit:LoadSettings(settingsFor("Highlight", look))
+    for _, input in ipairs(FOLLOWED) do lit[input]:SetExpression(("Text(%s.%s.Value)"):format(text.Name, input)) end
+    for _, input in ipairs(FOLLOWED_NUMBERS) do lit[input]:SetExpression(("%s.%s"):format(text.Name, input)) end
+
+    -- Only the fill. The caption underneath already has the outline, shadow or box.
+    for layer = 2, 8 do lit["Enabled" .. layer] = 0 end
+    lit.Enabled1, lit.Type1 = 1, 0
+    lit.Red1, lit.Green1, lit.Blue1 = color[1], color[2], color[3]
+
+    local first, last = { { 0, 0 } }, { { 0, 0 } }
+    for _, word in ipairs(caption.words) do
+        local frame = word.from - caption.from
+        first[#first + 1], last[#last + 1] = { frame, word.first }, { frame, word.last }
+    end
+    animate(comp, lit, "Start", first, "StepIn")
+    animate(comp, lit, "End", last, "StepIn")
+
+    local merge = comp:AddTool("Merge", 2, 1)
+    merge.Background = text.Output
+    merge.Foreground = lit.Output
+    for _, target in pairs(targets) do target:ConnectTo(merge.Output) end
+end
+
+local function style(item, caption, job, look)
+    local text, comp = firstText(item)
+    if not text then stop("textless") end
+    if job.preview then
+        -- Remembers what the template looks like, for the window to draw. One caption is enough.
+        bmd.writefile(job.preview, settingsFor("Look", lookIn(text:SaveSettings())))
+        job.preview = nil
+    end
+    if job.template then text = dropBanner(text) end
+    comp:Lock()
+    if look then text:LoadSettings(settingsFor(text.Name, look)) end
+    text.StyledText = caption.text
+    text.Center = { 0.5, job.height }
+    text.VerticalJustificationNew, text.HorizontalJustificationNew = CENTERED, CENTERED
+    text.VerticalTopCenterBottom, text.HorizontalLeftCenterRight = 0, 0
+    if job.color then highlight(comp, text, caption, job.color) end
+    comp:Unlock()
+    return text:GetInput("Font")
+end
+
+-- Titles can only be put in at the playhead, where they cut into the edit. So they go in after the end of the
+-- timeline, one behind the other, and move into place from there.
+local function placeTitles(timeline, captions, trackIndex, clock, made)
+    if not movePlayhead(timeline, timeline:GetEndFrame(), clock) then stop("title") end
+    for i = 1, #captions do
+        made[i] = timeline:InsertFusionTitleIntoTimeline("Text+") or stop("title")
+    end
+    for i, caption in ipairs(captions) do
+        local item = made[i]
+        local length = caption.to - caption.from
+        -- Shorter before moving and longer after, so it never runs over the title beside it.
+        if length < item:GetDuration() then item:SetEnd(item:GetStart() + length) end
+        item:SetPosition({ trackIndex = trackIndex, startFrame = caption.from })
+        if item:GetEnd() ~= caption.to then item:SetEnd(caption.to) end
+    end
+end
+
+local function placeTemplate(project, captions, trackIndex, name, made)
+    local template
+    for _, clip in ipairs(templatesIn(project)) do template = template or (clip:GetName() == name and clip) end
+    if not template then stop("template") end
+    for i, caption in ipairs(captions) do
+        local added = project:GetMediaPool():AppendToTimeline({ {
+            mediaPoolItem = template, startFrame = 0, endFrame = caption.to - caption.from - 1,
+            trackIndex = trackIndex, recordFrame = caption.from,
+        } })
+        made[i] = added and added[1] or stop("template")
+        -- A template made at another frame rate comes out at another length.
+        if made[i]:GetEnd() ~= caption.to then made[i]:SetEnd(caption.to) end
+    end
+end
+
+local function hasFont(resolve, font)
+    for family in pairs(resolve:Fusion().FontManager:GetFontList() or {}) do
+        if family == font then return true end
+    end
+    return false
+end
+
+function jobs.generate(job)
+    local resolve, project, timeline = open()
+    if timeline:GetUniqueId() ~= job.timeline then stop("changed") end
+    local look
+    if job.look then
+        look = lookIn(bmd.fileexists(job.look) and bmd.readfile(job.look)) or stop("look")
+    end
+
+    local clock = clockOf(timeline)
+    local playhead = toFrame(timeline:GetCurrentTimecode(), clock)
+    local marks = timeline:GetMarkInOut() or {}
+    local before = timeline:GetTrackCount("video")
+    local made = {}
+
+    local function putBack()
+        timeline:ClearMarkInOut("all")
+        for kind, mark in pairs(marks) do
+            if mark["in"] and mark.out then timeline:SetMarkInOut(mark["in"], mark.out, kind) end
+        end
+        movePlayhead(timeline, playhead, clock)
+    end
+
+    timeline:AddTrack("video")
+    local trackIndex = before + 1
+    if timeline:GetTrackCount("video") ~= trackIndex then stop("track") end
+
+    local font
+    local fine, problem = pcall(function()
+        timeline:SetTrackName("video", trackIndex, TRACK_NAME)
+        -- With In and Out set, a new title is squeezed in between them.
+        timeline:ClearMarkInOut("all")
+        if job.template then
+            placeTemplate(project, job.captions, trackIndex, job.template, made)
+        else
+            placeTitles(timeline, job.captions, trackIndex, clock, made)
+        end
+        for i, caption in ipairs(job.captions) do
+            local item = made[i]
+            if item:GetStart() ~= caption.from or item:GetEnd() ~= caption.to then stop("place") end
+            font = style(item, caption, job, look)
+            item:SetClipColor("Green")
+            say({ progress = i })
+        end
+    end)
+    if not fine then
+        if #made > 0 then timeline:DeleteClips(made, false) end
+        timeline:DeleteTrack("video", trackIndex)
+        putBack()
+        error(problem, 0)
+    end
+
+    -- The new captions replace what was showing, but nothing older is changed or deleted.
+    timeline:SetTrackEnable("subtitle", job.track, false)
+    for index = 1, before do
+        if timeline:GetTrackName("video", index) == TRACK_NAME then timeline:SetTrackEnable("video", index, false) end
+    end
+    putBack()
+    return { made = #made, missingFont = not hasFont(resolve, font) and font or nil }
+end
+
+---------------------------------------------------------------- run
+
+local function main()
+    local job = loadstring("return " .. io.read("*a"))()
+    local fine, answer = pcall(jobs[job.name], job)
+    if fine then return say(answer) end
+    if type(answer) == "table" and answer.problem then return say(answer) end
+    -- Leaves out where the script is on this PC.
+    say({ problem = "error", detail = tostring(answer):gsub("^.*%.lua\"?%]?:%d+: ", "") .. "" })
+end
+
+main()

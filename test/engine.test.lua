@@ -1,0 +1,160 @@
+-- Runs engine.lua against a stand-in for Resolve: luajit test/engine.test.lua
+-- It checks placing, putting back and time. What Text+ draws can only be checked in Resolve.
+
+local here = arg and arg[0]:match("^(.*)/test/") or "."
+local ROW = { __index = function(row, name) return function() return row["_" .. name] end end }
+
+local function newText()
+    local tool = { Name = "Template", inputs = {} }
+    local target = { connected = nil }
+    function target:ConnectTo(output) self.connected = output end
+    local output = { GetConnectedInputs = function() return { target } end }
+    local methods = {
+        Output = output,
+        SaveSettings = function() return { Tools = { Template = { __ctor = "TextPlus", Inputs = { Size = { Value = 0.1 }, StyledText = { Value = "old" }, Red1 = { SourceOp = "x", Value = 1 } } } } } end,
+        LoadSettings = function(_, settings) tool.loaded = settings end,
+        GetInput = function(_, name) return name == "Font" and "Open Sans" or nil end,
+        SetAttrs = function() end,
+    }
+    return setmetatable({ tool = tool, target = target, Name = "Template" }, {
+        __index = function(_, name)
+            if methods[name] then return methods[name] end
+            return tool.inputs[name] or { SetExpression = function(_, text) tool.inputs[name] = text end }
+        end,
+        __newindex = function(_, name, value) tool.inputs[name] = value end,
+    })
+end
+
+local function newWorld(options)
+    options = options or {}
+    local world = { video = { { name = "V1", on = true, items = {} }, { name = "QuickCaptions", on = true, items = {} } }, subtitleOn = true,
+        playhead = options.playhead or 86410, start = 86400, finish = 87000, marks = { video = { ["in"] = 24, out = 200 } }, dropped = 0, inserted = 0 }
+    local timeline = { GetUniqueId = function() return "t" end }
+    local function item(track, from)
+        local it = { track = track, from = from, to = from + 120, text = newText() }
+        local comp = { Lock = function() end, Unlock = function() end, GetToolList = function() return { it.text } end,
+            AddTool = function(_, kind) local tool = newText(); it[kind] = tool; return tool end,
+            BezierSpline = function() return { SetKeyFrames = function(spline, keys) spline.keys = keys end } end }
+        function it:GetStart() return self.from end
+        function it:GetEnd() return self.to end
+        function it:GetDuration() return self.to - self.from end
+        function it:SetEnd(to) self.to = to; return true end
+        function it:SetPosition(place)
+            if options.refuse == self.number then return false end
+            local length = self.to - self.from
+            for _, other in ipairs(world.placed) do
+                assert(other == self or other.to <= place.startFrame or other.from >= place.startFrame + length, "ran over another caption")
+            end
+            self.track, self.from, self.to = place.trackIndex, place.startFrame, place.startFrame + length
+            world.placed[#world.placed + 1] = self
+            return true
+        end
+        function it:SetClipColor(color) self.color = color end
+        function it:GetFusionCompCount() return 1 end
+        function it:GetFusionCompByIndex() return comp end
+        return it
+    end
+    world.placed, world.items = {}, {}
+    function timeline:GetSetting(name) return name == "timelineFrameRate" and (options.rate or 24) or 1080 end
+    function timeline:GetStartFrame() return world.start end
+    function timeline:GetEndFrame() return world.finish end
+    function timeline:GetTrackCount(kind) return kind == "video" and #world.video or 1 end
+    function timeline:AddTrack() if not options.locked then world.video[#world.video + 1] = { on = true } end return not options.locked end
+    function timeline:DeleteTrack(_, i) table.remove(world.video, i) return true end
+    function timeline:SetTrackName(_, i, name) world.video[i].name = name end
+    function timeline:GetTrackName(kind, i) return kind == "video" and world.video[i].name or "Subtitle 1" end
+    function timeline:SetTrackEnable(kind, i, on) if kind == "video" then world.video[i].on = on else world.subtitleOn = on end end
+    function timeline:GetIsTrackEnabled() return true end
+    function timeline:GetMarkInOut() return world.marks end
+    function timeline:ClearMarkInOut() world.marks = {} end
+    function timeline:SetMarkInOut(a, b, kind) world.marks[kind] = { ["in"] = a, out = b } end
+    function timeline:GetName() return 'A "quoted"\nname' end
+    function timeline:GetCurrentTimecode() return options.timecode or world.timecode or "01:00:00:10" end
+    function timeline:SetCurrentTimecode(code)
+        if world.stuck then world.stuck = false return true end -- says yes, does nothing
+        world.timecode = code
+        return true
+    end
+    function timeline:InsertFusionTitleIntoTimeline()
+        assert(not next(world.marks), "In and Out were still set")
+        world.inserted, world.stuck = world.inserted + 1, true
+        local new = item(1, world.finish + (world.inserted - 1) * 120)
+        new.number = world.inserted
+        world.items[new.number] = new
+        return new
+    end
+    function timeline:DeleteClips(items) world.deleted = #items end
+    function timeline:GetItemListInTrack() return { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
+    local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
+    local project = { GetCurrentTimeline = function() return timeline end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
+    _G.Resolve = function()
+        return { GetProjectManager = function() return { GetCurrentProject = function() return project end } end,
+            Fusion = function() return { FontManager = { GetFontList = function() return options.fonts or { ["Open Sans"] = {} } end } } end }
+    end
+    return world
+end
+
+local function run(job)
+    local said = {}
+    local read, output = io.read, print
+    io.read = function() return job end
+    _G.print = function(line) said[#said + 1] = line end
+    local fine, problem = pcall(dofile, here .. "/plugin/engine.lua")
+    io.read, _G.print = read, output
+    assert(fine, problem)
+    return said[#said], said
+end
+
+local function has(text, part) assert(text:find(part, 1, true), text .. "\nshould have\n" .. part) end
+
+local WORDS = "words={{from=86400,first=0,last=0.5},{from=86420,first=0.5,last=1}}"
+local function generate(more)
+    return ([[{name="generate",timeline="t",track=1,height=0.36,%s captions={{from=86400,to=86450,text="one two",%s},{from=86450,to=86700,text="three",words={}}}}]]):format(more or "", WORDS)
+end
+
+-- Captions land on their frames, on the new track, and everything else is as it was.
+local world = newWorld()
+local answer, said = run(generate("color={1,0.5,0},"))
+has(answer, '"made":2')
+assert(#said == 3, "progress for each caption")
+for i, frames in ipairs({ { 86400, 86450 }, { 86450, 86700 } }) do
+    local it = world.items[i]
+    assert(it.track == 3 and it.from == frames[1] and it.to == frames[2] and it.color == "Green")
+end
+assert(world.video[3].name == "QuickCaptions" and world.video[3].on and not world.video[2].on and world.video[1].on and not world.subtitleOn)
+assert(world.timecode == "01:00:00:10" and world.marks.video["in"] == 24 and world.marks.video.out == 200)
+local first = world.items[1]
+assert(first.text.tool.inputs.StyledText == "one two" and first.text.tool.inputs.Center[2] == 0.36)
+assert(first.text.target.connected == first.Merge.Output)
+assert(first.TextPlus.tool.inputs.Start.keys[20][1] == 0.5 and first.TextPlus.tool.inputs.End.keys[0][1] == 0.5)
+assert(first.TextPlus.tool.inputs.Red1 == 1 and first.TextPlus.tool.inputs.Enabled2 == 0)
+
+-- A failure halfway takes the new track away again and leaves the old one on.
+world = newWorld({ refuse = 2 })
+has(run(generate()), '"problem":"place"')
+assert(#world.video == 2 and world.video[2].on and world.subtitleOn and world.deleted == 2 and world.marks.video.out == 200)
+
+world = newWorld({ locked = true })
+has(run(generate()), '"problem":"track"')
+world = newWorld({ fonts = {} })
+has(run(generate()), '"missingFont":"Open Sans"')
+has(run((generate():gsub('"t"', '"other"'))), '"problem":"changed"')
+
+-- Reading: text that JSON has to escape, and In and Out as timeline frames.
+newWorld()
+answer = run('{name="read"}')
+has(answer, [["name":"A \"quoted\"\nname"]])
+has(answer, [["text":"hé\tllo"]])
+has(answer, '"from":86424')
+has(answer, '"to":86601')
+
+-- Drop-frame: the playhead goes back to the very same timecode.
+for _, code in ipairs({ "01:00:00;00", "01:00:59;29", "01:01:00;02", "01:09:59;29", "01:10:00;00", "01:20:01;17" }) do
+    world = newWorld({ rate = "29.97 DF" })
+    world.timecode = code
+    run(generate())
+    assert(world.timecode == code, code .. " became " .. world.timecode)
+end
+Resolve = function() end
+has(run('{name="read"}'), '"problem":"connect"')
+print("engine: all fine")

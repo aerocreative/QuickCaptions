@@ -1,0 +1,131 @@
+/* Greys close to Resolve's own panels, so the window sits next to them quietly.
+   Yellow marks what is chosen, the way a caption marks the word being said.
+
+   Corners follow Apple's concentric rule: a box inside another gets the outer radius
+   minus the gap between them, so both curves share a center. Change --outer or --gap
+   and the rest follows. The smallest corners stop at 4px. */
+:root {
+    color-scheme: dark;
+    --outer: 22px;
+    --gap: 12px;
+    --inset: 4px;
+    --inner: max(4px, var(--outer) - var(--gap));
+    --inmost: max(4px, var(--inner) - var(--inset));
+    --window: #1b1b1f;
+    --panel: #28282d;
+    --field: #1b1b1f;
+    --button: #3d3d44;
+    --text: #e6e6e9;
+    --quiet: #b2b2ba;
+    --chosen: #f5c842;
+    --picture: #55585e;
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+
+/* Resolve brings Open Sans for its own titles, but the window can only use what Windows has. */
+@font-face { font-family: "Open Sans"; font-weight: 300 800; src: url("open-sans.woff2"); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); background: var(--window); color: var(--text); }
+h1, h2, p { margin: 0; }
+h2 { font-size: 14px; font-weight: 400; }
+hr { width: 100%; margin: 0; border: 0; border-top: 1px solid #3a3a41; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.help { color: var(--quiet); font-size: 13px; padding-left: 4px; }
+
+.panel { background: var(--panel); border-radius: var(--outer); padding: var(--gap); }
+main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap); }
+main > .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+
+/* Every row is a name and its control, on one shared line down the panel. */
+.row { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.row > label:first-child, .row > .name { flex: 0 0 134px; padding-left: 4px; }
+.row > select, .row > [type=range], .row > [type=number] { flex: 1; min-width: 0; }
+
+button, select, input { font: inherit; color: inherit; margin: 0; }
+button, select, option, summary, label, input { cursor: pointer; }
+input:not([type]), [type=number] { cursor: text; }
+button, select, [type=number], #name, [type=color] { height: 34px; border: 0; border-radius: var(--inner); background: var(--field); padding: 0 12px; }
+button { background: var(--button); white-space: nowrap; }
+button:hover, select:hover, option:hover, option:focus { background-color: #4b4b53; }
+button:active { background: #2f2f35; }
+:disabled { color: #8c8c95; background: none; cursor: not-allowed; }
+button:disabled:hover { background: none; }
+select:disabled, select:disabled:hover { background-color: transparent; }
+.main { background: var(--chosen); color: #1b1b1f; font-weight: 600; padding: 0 20px; }
+.main:hover { background: #ffdb6b; }
+.main:active { background: #d3a926; }
+.main:disabled { color: #8c8c95; box-shadow: inset 0 0 0 1px #56565e; }
+:focus-visible, label:has(> :focus-visible) { outline: 2px solid var(--chosen); outline-offset: 2px; }
+input { accent-color: var(--chosen); }
+
+/* The page draws its own dropdown lists, which is what lets an animation play on hover. */
+select, ::picker(select) { appearance: base-select; }
+select { padding-right: 32px; line-height: 34px; overflow: hidden; white-space: nowrap; background: conic-gradient(from -45deg at 50% 100%, var(--quiet) 90deg, transparent 0) right 13px center / 10px 5px no-repeat, var(--field); }
+select::picker-icon { display: none; }
+::picker(select) { margin: 4px; padding: var(--inset); border: 0; border-radius: var(--inner); background: #34343a; box-shadow: 0 6px 20px rgb(0 0 0 / .5); }
+option, optgroup > legend { min-height: 30px; padding: 0 10px; border-radius: var(--inmost); display: flex; align-items: center; }
+option::checkmark { content: ""; order: 1; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--chosen); }
+option:focus { outline: none; box-shadow: inset 0 0 0 2px var(--chosen); }
+optgroup { color: var(--quiet); }
+optgroup option { color: var(--text); }
+/* To the side, so the lists never cover the preview under them. */
+#look::picker(select), #animation::picker(select) { position-area: right span-bottom; position-try-fallbacks: --below; }
+@position-try --below { position-area: bottom span-right; }
+
+.picture { background: var(--picture); border-radius: var(--inner); overflow: hidden; }
+#preview { display: grid; place-items: center; width: 100%; height: 128px; padding: 0; }
+#preview:hover { background: #5d6067; }
+#sample, #caption { text-align: center; white-space: pre; line-height: normal; }
+#sample, #caption > span { padding: .08em .16em; border-radius: var(--round); background: var(--box); box-decoration-break: clone; }
+#sample { font-size: 28px; }
+#sample span { display: inline-block; white-space: pre; }
+
+.switch { appearance: none; width: 40px; height: 24px; border-radius: 12px; background: #6b6b74; padding: 3px; transition: background .12s; }
+.switch::before { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: translate .12s; }
+.switch:checked { background: var(--chosen); }
+.switch:checked::before { translate: 16px; background: #1b1b1f; }
+[type=color] { width: 56px; padding: var(--inset); margin-left: auto; }
+[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+[type=color]::-webkit-color-swatch { border: 0; border-radius: var(--inmost); }
+[type=color]:disabled { visibility: hidden; }
+#limit-value { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+summary { min-height: 24px; padding-left: 4px; }
+summary:hover { color: #fff; }
+details .row { margin-top: 10px; }
+#punctuation { flex: 1; display: flex; gap: 2px; }
+#punctuation label { flex: 1; height: 34px; display: grid; place-items: center; font-size: 17px; background: var(--field); }
+#punctuation label:first-child { border-radius: var(--inner) 0 0 var(--inner); }
+#punctuation label:last-child { border-radius: 0 var(--inner) var(--inner) 0; }
+#punctuation label:hover { background: #4b4b53; }
+#punctuation label:has(:checked) { background: var(--chosen); color: #1b1b1f; font-weight: 700; }
+#punctuation input, #spots input { position: absolute; opacity: 0; }
+
+/* The names line up with the example screen, so each sits at its real height. */
+.screen { position: relative; padding-left: 68px; }
+.phone { position: relative; width: 270px; aspect-ratio: 9 / 16; container-type: inline-size; }
+.phone img { display: block; width: 100%; height: 100%; }
+#caption { position: absolute; left: 50%; transform: translate(-50%, -50%); }
+#spots { position: absolute; inset: 0; }
+#spots label { position: absolute; left: 0; right: 0; height: 13%; padding-left: 4px; transform: translateY(-50%); display: flex; align-items: center; color: var(--quiet); border-radius: var(--inner); }
+#spots label::after { content: ""; position: absolute; left: 58px; width: 10px; border-top: 2px solid #6b6b74; }
+#spots label:hover { color: var(--text); background: rgb(255 255 255 / .1); }
+#spots label:has(:checked) { color: var(--chosen); font-weight: 600; }
+#spots label:has(:checked)::after { border-color: var(--chosen); }
+#position-title { padding-left: 4px; }
+#fit { margin-left: 68px; width: 270px; min-height: 2.8em; padding: 0; }
+
+footer { position: sticky; bottom: var(--gap); display: flex; align-items: center; gap: 8px; box-shadow: 0 0 0 var(--gap) var(--window); }
+#status { flex: 1; padding-left: 4px; }
+
+dialog { width: 340px; border: 0; color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog form { display: grid; gap: 8px; }
+dialog h2, dialog label, dialog p { padding-left: 4px; }
+dialog h2 { font-weight: 600; }
+dialog .row { justify-content: flex-end; }
+
+@media (max-width: 640px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .row > label:first-child, .row > .name { flex-basis: 128px; } .row > label[for=preset] { flex-basis: 48px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

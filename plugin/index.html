@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'">
+    <title>QuickCaptions</title>
+    <link rel="stylesheet" href="window.css">
+    <script src="captions.js" defer></script>
+    <script src="animations.js" defer></script>
+    <script src="window.js" defer></script>
+</head>
+<body>
+    <h1 class="unseen">QuickCaptions</h1>
+    <main>
+        <section class="panel" aria-label="Captions">
+            <div class="row">
+                <label for="preset">Preset</label>
+                <select id="preset"></select>
+                <button id="save-preset" title="Save everything in this window under a name">Save</button>
+                <button id="delete-preset" title="Delete this preset">Delete</button>
+            </div>
+            <hr>
+            <div class="row">
+                <label for="look">Font and shading</label>
+                <select id="look"></select>
+                <button id="save-look" title="Save the look of the Text+ clip under the playhead">Save</button>
+            </div>
+            <p id="look-help" class="help">To add a look, style a Text+ clip, park the playhead on it and press Save.</p>
+            <div class="row">
+                <label for="animation">Animation</label>
+                <select id="animation"></select>
+            </div>
+            <button id="preview" class="picture" aria-label="Play the animation again" title="Play it again"><span id="sample"></span></button>
+            <div class="row">
+                <label for="highlight">Highlight words</label>
+                <input type="checkbox" id="highlight" class="switch">
+                <input type="color" id="highlight-color" aria-label="Highlight color">
+            </div>
+            <p id="timing" class="help"></p>
+            <div class="row">
+                <label for="limit">Characters per line</label>
+                <input type="range" id="limit" min="5" max="42">
+                <output id="limit-value" for="limit"></output>
+            </div>
+            <hr>
+            <details>
+                <summary>More options</summary>
+                <div class="row">
+                    <label for="track">Subtitle track</label>
+                    <select id="track"></select>
+                </div>
+                <div class="row">
+                    <label for="case">Letter case</label>
+                    <select id="case">
+                        <option value="">As written</option>
+                        <option value="lower">all lowercase</option>
+                        <option value="upper">ALL UPPERCASE</option>
+                        <option value="words">Capitalize Every Word</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <label for="gaps">Gaps</label>
+                    <select id="gaps">
+                        <option value="all">Close every gap</option>
+                        <option value="short">Close short gaps</option>
+                        <option value="none">Leave every gap</option>
+                    </select>
+                </div>
+                <div class="row" id="max-fill-row">
+                    <label for="max-fill">Longest to close</label>
+                    <input type="number" id="max-fill" min="1" max="9999">
+                    <span>frames</span>
+                </div>
+                <div class="row" role="group" aria-labelledby="punctuation-title">
+                    <span id="punctuation-title" class="name">Remove</span>
+                    <span id="punctuation"></span>
+                    <button id="remove-all">All</button>
+                </div>
+            </details>
+        </section>
+
+        <section class="panel" aria-labelledby="position-title">
+            <h2 id="position-title">Position</h2>
+            <div class="screen">
+                <div class="picture phone">
+                    <img src="reels.png" width="1080" height="1920" alt="Example Reels screen with its buttons and post text">
+                    <span id="caption"></span>
+                </div>
+                <div id="spots" role="radiogroup" aria-labelledby="position-title"></div>
+            </div>
+            <p id="fit" class="help" role="status"></p>
+        </section>
+    </main>
+
+    <footer class="panel">
+        <p id="status" role="status"></p>
+        <button id="retry" hidden>Try again</button>
+        <button id="generate" class="main">Generate captions</button>
+    </footer>
+
+    <dialog id="naming" class="panel" aria-labelledby="naming-title">
+        <form method="dialog">
+            <h2 id="naming-title"></h2>
+            <label for="name">Name</label>
+            <input id="name" maxlength="60" autocomplete="off" required>
+            <p id="naming-note" class="help" role="status"></p>
+            <div class="row">
+                <button type="button" id="naming-cancel">Cancel</button>
+                <button value="save" class="main" id="naming-save">Save</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>
