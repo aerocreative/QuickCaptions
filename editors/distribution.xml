@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>QuickCaptions for EDITOR</title>
+    <options customize="never" require-scripts="false" hostArchitectures="CHIP"/>
+    <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
+    <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+    <choices-outline><line choice="all"/></choices-outline>
+    <choice id="all"><pkg-ref id="app"/></choice>
+    <pkg-ref id="app">app.pkg</pkg-ref>
+</installer-gui-script>

@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+id = "quickcaptions"
+version = "1.0.0"
+name = "QuickCaptions"
+tagline = "Animated captions for the Video Sequencer"
+maintainer = "aerocreative"
+type = "add-on"
+website = "https://github.com/aerocreative/QuickCaptions"
+tags = ["Sequencer"]
+blender_version_min = "5.0.0"
+license = ["SPDX-License-Identifier: GPL-3.0-or-later"]
+
+[permissions]
+files = "Pass captions between Blender and the QuickCaptions app"

@@ -1,0 +1,31 @@
+// What the window says and does only for Resolve. The other editors have a file like this of their own.
+const HOST = {
+    problems: {
+        connect: 'QuickCaptions can\'t reach Resolve. In Resolve, open Preferences > System > General and set "External scripting using" to Local.',
+        timeline: 'Open a timeline in Resolve first.',
+        track: 'Resolve wouldn\'t add a video track. Check that the timeline isn\'t locked.',
+        title: 'Resolve wouldn\'t add a Text+ title. Open the Edit page and try again.',
+        place: 'Resolve wouldn\'t move a caption into place, so the new track was removed.',
+        template: 'That template can\'t be used. Check that it\'s still in the Snap Captions bin.',
+        textless: 'That template has no Text+ in it, so there\'s nowhere to put the words.',
+        look: 'That look can\'t be used, because its file is missing, damaged or has code in it. Save it again from a Text+ clip.',
+        park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
+        changed: 'Another timeline is open now. Check the settings and try again.',
+        write: 'Resolve couldn\'t save that look.',
+        speech: 'Resolve didn\'t find any words to make subtitles from. Check that this timeline has a clip with someone talking and that its audio is switched on.',
+    },
+    stopped: (detail) => `Resolve stopped with an error: ${detail}`,
+    plain: { name: 'Plain Text+', style: () => PLAIN },
+    makesSubtitles: true,
+    empty: 'Timeline is currently empty. Generation uses Resolve\'s built in caption service.',
+    ready: (part) => `Captions are already present. This will apply animations to ${part ? 'the ones between In and Out' : 'these captions'}.`,
+    timing: {
+        before: 'Resolve listens for the timing of each word first.',
+        none: 'Resolve couldn\'t make out the words, so their timing is estimated.',
+        some: (estimated, all) => `Word timing is estimated in ${estimated} of ${all} captions, where Resolve heard something else.`,
+    },
+    again: 'Apply animations',
+    made: (captions, number, fresh) => `Done. ${captions} ${number === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.${fresh ? ' If a word is wrong, fix it in the subtitle track and apply animations again.' : ''}`,
+    saveTitle: 'Save the look of the Text+ clip under the playhead',
+    look: (name) => name,
+};

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'">
+    <title>QuickCaptions</title>
+    <link rel="stylesheet" href="window.css">
+    <link rel="stylesheet" href="fonts.css">
+    <link rel="stylesheet" href="extras.css">
+    <script src="captions.js" defer></script>
+    <script src="animations.js" defer></script>
+    <script src="drawing.js" defer></script>
+    <script src="host.js" defer></script>
+    <script src="extras.js" defer></script>
+    <script src="window.js" defer></script>
+</head>
+<body>
+    <h1 class="unseen">QuickCaptions</h1>
+    <main>
+        <section class="panel" aria-label="Captions">
+            <div class="row">
+                <label for="preset">Preset</label>
+                <select id="preset"></select>
+                <button id="save-preset" title="Save everything in this window under a name">Save</button>
+                <button id="delete-preset" title="Delete this preset">Delete</button>
+            </div>
+            <hr>
+            <div class="row" id="add-on" hidden>
+                <span class="name">First time?</span>
+                <button id="get-add-on"></button>
+            </div>
+            <div class="row" id="project" hidden>
+                <span class="name">Project</span>
+                <span id="project-name" class="value"></span>
+                <button id="open-project">Open</button>
+            </div>
+            <div class="row">
+                <label for="track">Words from</label>
+                <select id="track"></select>
+                <button id="open-srt" title="Use the words in a subtitle file">Open .srt</button>
+            </div>
+            <div class="row" role="radiogroup" aria-labelledby="output-title">
+                <span id="output-title" class="name">Captions as</span>
+                <span id="output" class="choices">
+                    <label><input type="radio" name="output" value="clips">Video clips</label>
+                    <label id="text-choice"><input type="radio" name="output" value="text"></label>
+                </span>
+            </div>
+            <p id="output-help" class="help"></p>
+            <hr>
+            <div class="row">
+                <label for="look">Font and shading</label>
+                <select id="look"></select>
+                <button id="save-look" title="Save this look under a name">Save</button>
+                <button id="delete-look" title="Delete this look">Delete</button>
+            </div>
+            <p id="look-help" class="help" hidden></p>
+            <details id="style">
+                <summary>Change the look</summary>
+                <div class="row">
+                    <label for="font">Font</label>
+                    <select id="font"></select>
+                    <select id="face" aria-label="Font style"></select>
+                </div>
+                <div class="row">
+                    <label for="size">Size</label>
+                    <input type="range" id="size" min="0.03" max="0.2" step="0.002">
+                    <output id="size-value" for="size"></output>
+                </div>
+                <div class="row">
+                    <label for="fill">Color</label>
+                    <input type="color" id="fill">
+                </div>
+                <div class="row">
+                    <label for="outline">Outline</label>
+                    <input type="checkbox" id="outline" class="switch">
+                    <input type="color" id="outline-color" aria-label="Outline color">
+                </div>
+                <div class="row">
+                    <label for="shadow">Shadow</label>
+                    <input type="checkbox" id="shadow" class="switch">
+                    <input type="color" id="shadow-color" aria-label="Shadow color">
+                </div>
+                <div class="row">
+                    <label for="box">Box behind</label>
+                    <input type="checkbox" id="box" class="switch">
+                    <input type="color" id="box-color" aria-label="Box color">
+                </div>
+            </details>
+            <hr>
+            <div class="row">
+                <label for="animation">Animation</label>
+                <select id="animation"></select>
+            </div>
+            <button id="preview" class="picture" aria-label="Play the animation again" title="Play it again"><span id="sample"></span></button>
+            <div class="row">
+                <label for="highlight">Highlight words</label>
+                <input type="checkbox" id="highlight" class="switch">
+                <input type="color" id="highlight-color" aria-label="Highlight color">
+            </div>
+            <p id="timing" class="help"></p>
+            <div class="row">
+                <label for="limit">Characters per line</label>
+                <input type="range" id="limit" min="5" max="42">
+                <output id="limit-value" for="limit"></output>
+            </div>
+            <hr>
+            <details>
+                <summary>More options</summary>
+                <div class="row">
+                    <label for="case">Letter case</label>
+                    <select id="case">
+                        <option value="">As written</option>
+                        <option value="lower">all lowercase</option>
+                        <option value="upper">ALL UPPERCASE</option>
+                        <option value="words">Capitalize Every Word</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <label for="gaps">Gaps</label>
+                    <select id="gaps">
+                        <option value="all">Close every gap</option>
+                        <option value="short">Close short gaps</option>
+                        <option value="none">Leave every gap</option>
+                    </select>
+                </div>
+                <div class="row" id="max-fill-row">
+                    <label for="max-fill">Longest to close</label>
+                    <input type="number" id="max-fill" min="1" max="9999">
+                    <span>frames</span>
+                </div>
+                <div class="row" role="group" aria-labelledby="punctuation-title">
+                    <span id="punctuation-title" class="name">Remove</span>
+                    <span id="punctuation" class="choices"></span>
+                    <button id="remove-all">All</button>
+                </div>
+            </details>
+        </section>
+
+        <section class="panel" aria-labelledby="position-title">
+            <div class="title">
+                <h2 id="position-title">Position</h2>
+                <div id="apps" class="choices" role="radiogroup" aria-label="App in the example"></div>
+            </div>
+            <div class="screen">
+                <div class="picture phone">
+                    <img id="screen" width="1080" height="1920" alt="">
+                    <!-- The ends leave room for half the handle, so its marks are always at the middle of the captions. -->
+                    <input type="range" id="height" min="0.025" max="0.975" step="0.005" aria-label="Height of the captions">
+                    <span id="caption"></span>
+                </div>
+                <div id="spots" role="radiogroup" aria-labelledby="position-title"></div>
+            </div>
+            <div class="notes">
+                <p id="height-help" class="help"></p>
+                <p id="fit" class="help" role="status"></p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="panel">
+        <div id="work">
+            <p id="status" role="status"></p>
+            <progress id="progress" max="1" aria-labelledby="status" hidden></progress>
+        </div>
+        <button id="retry" hidden>Try again</button>
+        <button id="generate" class="main">Generate captions</button>
+    </footer>
+
+    <dialog id="naming" class="panel" aria-labelledby="naming-title">
+        <form method="dialog">
+            <h2 id="naming-title"></h2>
+            <label for="name">Name</label>
+            <input id="name" maxlength="60" autocomplete="off" required>
+            <p id="naming-note" class="help" role="status"></p>
+            <div class="row">
+                <button type="button" id="naming-cancel">Cancel</button>
+                <button value="save" class="main" id="naming-save">Save</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

@@ -1,0 +1,5 @@
+/* The page that finished captions are photographed on: only the letters, on nothing. */
+:root, body { background: transparent; }
+body { padding: 0; overflow: hidden; }
+#stage { position: absolute; display: block; translate: -50% -50%; text-align: center; white-space: pre; }
+#stage .letter { position: relative; }

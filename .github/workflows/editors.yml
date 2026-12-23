@@ -1,0 +1,210 @@
+# Builds the installers for Blender, Premiere and Shotcut. A tag such as blender-v1.0.0 also publishes that one.
+name: Other editors
+on:
+  push:
+    branches: [main]
+    paths: ["editors/**", "plugin/**", "fonts/**", "test/**", ".github/workflows/editors.yml"]
+    tags: ["blender-v*", "premiere-v*", "shotcut-v*"]
+  pull_request:
+    paths: ["editors/**", "plugin/**", "fonts/**", "test/**", ".github/workflows/editors.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  ELECTRON: 45.8.2
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      editors: ${{ steps.pick.outputs.editors }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: node --test
+      - id: pick
+        name: Pick the editors
+        run: |
+          version=$(node -p "require('./editors/build.js').VERSION")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "${GITHUB_REF_NAME#*-v}" = "$version" ] || { echo "The tag should end in $version, the version in editors/build.js"; exit 1; }
+            echo "editors=[\"${GITHUB_REF_NAME%%-v*}\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo 'editors=["blender", "premiere", "shotcut"]' >> "$GITHUB_OUTPUT"
+          fi
+  windows:
+    needs: test
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        editor: ${{ fromJSON(needs.test.outputs.editors) }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      EDITOR: ${{ matrix.editor }}
+      ELECTRON_SHA256: 995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
+      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+      INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Get Inno Setup and check it is the real one
+        run: |
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest $env:INNO_URL -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:INNO_SHA256) { throw "Inno Setup has the wrong checksum" }
+          $signature = Get-AuthenticodeSignature $setup
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Pyrsys B\.V\.") { throw "Inno Setup is not signed by its publisher" }
+          Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
+      - name: Get Electron and check it is the real one
+        run: |
+          $zip = "$env:RUNNER_TEMP\electron.zip"
+          Invoke-WebRequest "https://github.com/electron/electron/releases/download/v$env:ELECTRON/electron-v$env:ELECTRON-win32-x64.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ELECTRON_SHA256) { throw "Electron has the wrong checksum" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\electron"
+      - name: Build
+        run: |
+          node editors/pack.js $env:EDITOR "$env:RUNNER_TEMP\electron" dist/app
+          if ($LASTEXITCODE) { throw "The app did not build" }
+          $name = (Get-Culture).TextInfo.ToTitleCase($env:EDITOR)
+          $version = node -p "require('./editors/build.js').VERSION"
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" /Q "/DEditor=$env:EDITOR" "/DName=$name" "/DVersion=$version" editors\installer.iss
+          if ($LASTEXITCODE) { throw "The installer did not build" }
+          $file = "QuickCaptions-$name-Setup.exe"
+          "$((Get-FileHash dist\$file -Algorithm SHA256).Hash.ToLower())  $file" | Tee-Object "dist\$file.sha256"
+          "NAME=$name" >> $env:GITHUB_ENV
+      - name: Install, use, update and uninstall it
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\QuickCaptions for $env:NAME"
+          function Run($exe) {
+            $done = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            return $done.ExitCode
+          }
+          function Check-Files {
+            foreach ($file in Get-ChildItem dist\app -File -Recurse) {
+              $installed = $file.FullName.Replace((Resolve-Path dist\app).Path, $app)
+              if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "$($file.Name) is not the one from this version" }
+            }
+          }
+          $setup = "dist\QuickCaptions-$env:NAME-Setup.exe"
+          if (Run $setup) { throw "The install failed" }
+          Check-Files
+          # The window opens from the installed files and makes captions, with a stand-in for the editor.
+          node editors/try/stand-in.js $env:EDITOR "$env:RUNNER_TEMP\electron\electron.exe" "$app\resources\app" results "$app\QuickCaptions for $env:NAME.exe"
+          if ($LASTEXITCODE) { throw "The window did not work" }
+          Set-Content "$app\resources\app\main.js" "old version"
+          Set-Content "$app\resources\app\gone.js" "old version"
+          $looks = "$env:APPDATA\QuickCaptions Looks"
+          New-Item -ItemType Directory $looks -Force | Out-Null
+          Set-Content "$looks\looks.json" "a look"
+          if (Run $setup) { throw "The update failed" }
+          Check-Files
+          if (Test-Path "$app\resources\app\gone.js") { throw "A file from the older version is still there" }
+          if (Run "$app\unins000.exe") { throw "The uninstall failed" }
+          Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
+          if (Test-Path $app) { throw "The uninstall left files behind" }
+          if ((Get-Content "$looks\looks.json") -ne "a look") { throw "Saved looks are gone" }
+      - name: Show what the window said
+        if: always()
+        run: if (Test-Path results\log.txt) { Get-Content results\log.txt }
+      - name: Keep the installer for testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.editor }}-windows
+          path: dist/QuickCaptions-*
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.editor }}-windows
+          path: results/*.png
+  mac:
+    needs: test
+    runs-on: macos-15-intel # the ones with an Apple chip often never start
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        editor: ${{ fromJSON(needs.test.outputs.editors) }}
+    env:
+      EDITOR: ${{ matrix.editor }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Get Electron for both kinds of Mac and check it is the real one
+        run: |
+          cd "$RUNNER_TEMP"
+          for chip in arm64 x64; do
+            curl -fsSLO --retry 3 "https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-darwin-$chip.zip"
+          done
+          shasum -a 256 -c <<END
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-v$ELECTRON-darwin-arm64.zip
+          5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f  electron-v$ELECTRON-darwin-x64.zip
+          END
+          for chip in arm64 x64; do ditto -xk "electron-v$ELECTRON-darwin-$chip.zip" "electron-$chip"; done
+      - name: Build
+        run: |
+          name=$(node -p "require('./editors/build.js').EDITORS[process.env.EDITOR]")
+          version=$(node -p "require('./editors/build.js').VERSION")
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          for chip in arm64 x64; do
+            node editors/pack.js "$EDITOR" "$RUNNER_TEMP/electron-$chip" dist/app
+            codesign --verify --deep --strict "dist/app/QuickCaptions for $name.app"
+            editors/pkg.sh "$EDITOR" "$name" "$version" "$([ $chip = x64 ] && echo x86_64 || echo arm64)"
+          done
+      - name: Install, use and update it
+        run: |
+          pkg="dist/QuickCaptions-$NAME-Mac-Intel.pkg"
+          app="/Applications/QuickCaptions for $NAME.app"
+          sudo installer -pkg "$pkg" -target /
+          diff -r "dist/app/QuickCaptions for $NAME.app" "$app"
+          node editors/try/stand-in.js "$EDITOR" "$RUNNER_TEMP/electron-x64/Electron.app/Contents/MacOS/Electron" "$app/Contents/Resources/app" results "$app/Contents/MacOS/QuickCaptions for $NAME"
+          echo old | sudo tee "$app/Contents/Resources/app/main.js" "$app/Contents/Resources/app/gone.js"
+          sudo installer -pkg "$pkg" -target /
+          diff -r "dist/app/QuickCaptions for $NAME.app" "$app"
+      - name: Show what the window said
+        if: always()
+        run: cat results/log.txt || true
+      - name: Keep the installers for testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.editor }}-mac
+          path: dist/QuickCaptions-*
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.editor }}-mac
+          path: results/*.png
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [windows, mac]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read # to get the installers
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the installers
+        run: |
+          editor=${GITHUB_REF_NAME%%-v*}
+          gh run download "$GITHUB_RUN_ID" --dir files --name "$editor-windows"
+          gh run download "$GITHUB_RUN_ID" --dir files --name "$editor-mac"
+      - name: Publish the release
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # The release was made on github.com, which also made the tag.
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else
+            # The Resolve version stays the one behind the "latest" link.
+            gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "QuickCaptions $GITHUB_REF_NAME" --generate-notes --latest=false
+          fi
