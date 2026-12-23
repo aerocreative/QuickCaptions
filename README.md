@@ -6,7 +6,9 @@ Turns a subtitle track in DaVinci Resolve into styled, animated captions. Each c
 
 ## Install
 
-You need Windows and DaVinci Resolve Studio 21.1 or later (tested on 21.2.2). The free version of Resolve can't run workflow integrations.
+You need DaVinci Resolve Studio 21.1 or later on Windows or a Mac. The free version of Resolve can't run workflow integrations. It's tested in Resolve 21.2.2 on Windows. The Mac version installs and opens on macOS 26, but nobody has made captions with it in Resolve on a Mac yet.
+
+### Windows
 
 1. Download `QuickCaptions-Setup.exe` from the [latest release](https://github.com/aerocreative/DavinciQuickCaptions/releases/latest).
 2. Run it. You don't need admin rights.
@@ -14,6 +16,19 @@ You need Windows and DaVinci Resolve Studio 21.1 or later (tested on 21.2.2). Th
 4. Restart Resolve.
 
 Windows will probably say "Windows protected your PC", because the installer isn't signed. Click **More info**, then **Run anyway**. To check the file first, open PowerShell in your Downloads folder and type `Get-FileHash QuickCaptions-Setup.exe`. The code should match the `.sha256` file on the release page.
+
+### Mac
+
+You need Resolve from the Blackmagic Design website, not from the App Store.
+
+1. Download `QuickCaptions.pkg` from the [latest release](https://github.com/aerocreative/DavinciQuickCaptions/releases/latest).
+2. Open it. macOS says it can't check the file, because the installer isn't signed. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down to the message about QuickCaptions and click **Open Anyway**.
+4. Go through the installer. It asks for your Mac password, because Resolve keeps its plugins in a shared folder.
+5. In Resolve, open **DaVinci Resolve > Preferences > System > General** and set **External scripting using** to **Local**.
+6. Restart Resolve.
+
+To check the file first, open Terminal and type `shasum -a 256 ~/Downloads/QuickCaptions.pkg`. The code should match the `.sha256` file on the release page.
 
 ## Make captions
 
@@ -32,7 +47,12 @@ To caption only part of the timeline, set In and Out first.
 2. Park the playhead on it.
 3. Click **Save** next to **Font and shading** and give it a name.
 
-It's now in the list in every project. Your looks are files in `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\QuickCaptions Styles`. Delete a file there to remove a look, or give it to someone else to put in their own folder.
+It's now in the list in every project. Your looks are files in this folder:
+
+- Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\QuickCaptions Styles`
+- Mac: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/QuickCaptions Styles`
+
+Delete a file there to remove a look, or give it to someone else to put in their own folder.
 
 **Preset**, at the top of the window, saves everything in the window except the subtitle track.
 
@@ -48,14 +68,18 @@ If you've rewritten a caption so it no longer matches what was said, its timing 
 
 | What you see | What to do |
 |---|---|
-| "QuickCaptions can't reach Resolve" | Set **External scripting using** to **Local** (step 3 of the install) |
-| Captions are blank | The font isn't on your PC. Install it, restart Resolve and generate again |
+| "QuickCaptions can't reach Resolve" | Set **External scripting using** to **Local** (see the install steps) |
+| Captions are blank | The font isn't on your computer. Install it, restart Resolve and generate again |
 | "This runs into the like and share buttons" | Use fewer characters per line, or another position |
 | QuickCaptions isn't in the Workspace menu | Restart Resolve, and check that it's the Studio version |
 
 ## Update or remove
 
-To update, run the newer installer. Your looks, presets and settings stay. To remove it, go to **Settings > Apps > Installed apps** in Windows. Your looks and the fonts stay on the PC.
+To update, run the newer installer. Your looks, presets and settings stay. To remove it on Windows, go to **Settings > Apps > Installed apps**.
+
+To remove it on a Mac, choose **Go > Go to Folder** in Finder, paste `/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins` and delete the folder `com.aerocreative.quickcaptions`.
+
+Your looks and the fonts stay on the computer either way.
 
 ## How it's built
 
@@ -72,6 +96,6 @@ There's nothing to compile. Resolve runs the files in `plugin/` as they are, and
 | `lua.js` | Turns a job into Lua for the engine |
 | `store.js` | Looks, presets and settings on disk |
 
-Run the tests with `node --test` and `luajit test/engine.test.lua`. GitHub builds the installer after every push. To release a version, change it in `plugin/package.json` and `plugin/manifest.xml`, then publish a release with a tag such as `v3.0.0`.
+Run the tests with `node --test` and `luajit test/engine.test.lua`. GitHub builds both installers after every push to `main`. To release a version, change it in `plugin/package.json` and `plugin/manifest.xml`, then publish a release with a tag such as `v3.0.0`.
 
 The fonts in the installer (Bangers, Hind, Montserrat, Roboto) and in the window (Open Sans) come from Google Fonts under the SIL Open Font License. See `plugin/font-licenses.txt`.

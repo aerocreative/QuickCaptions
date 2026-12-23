@@ -1,0 +1,7 @@
+#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+# The fonts the Snap Captions templates use. One that is already there stays as it is.
+for font in fonts/*.ttf; do
+    name=$(basename "$font")
+    [ -e "/Library/Fonts/$name" ] || [ -e "$HOME/Library/Fonts/$name" ] || install -m 644 "$font" "/Library/Fonts/$name" || exit 1
+done

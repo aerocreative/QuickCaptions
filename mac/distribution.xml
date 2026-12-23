@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>QuickCaptions</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+    <installation-check script="hasResolve()"/>
+    <script>
+        function hasResolve() {
+            if (system.files.fileExistsAtPath('/Applications/DaVinci Resolve/DaVinci Resolve.app')) return true;
+            my.result.type = 'Fatal';
+            my.result.title = 'DaVinci Resolve is missing';
+            my.result.message = 'Install DaVinci Resolve Studio from the Blackmagic Design website, open it once, then run this installer again. The version from the App Store is not enough.';
+            return false;
+        }
+    </script>
+    <conclusion file="done.txt"/>
+    <choices-outline><line choice="all"/></choices-outline>
+    <choice id="all"><pkg-ref id="com.aerocreative.quickcaptions"/></choice>
+    <pkg-ref id="com.aerocreative.quickcaptions">plugin.pkg</pkg-ref>
+</installer-gui-script>

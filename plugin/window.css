@@ -22,7 +22,7 @@
     font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
 }
 
-/* Resolve brings Open Sans for its own titles, but the window can only use what Windows has. */
+/* Resolve brings Open Sans for its own titles, but the window can only use what the computer has. */
 @font-face { font-family: "Open Sans"; font-weight: 300 800; src: url("open-sans.woff2"); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

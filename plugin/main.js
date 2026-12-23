@@ -5,8 +5,12 @@ const path = require('node:path');
 const { openStore, safeName } = require('./store.js');
 const { toLua } = require('./lua.js');
 
-const SCRIPT_HOST = path.join(process.env.ProgramFiles, 'Blackmagic Design', 'DaVinci Resolve', 'fuscript.exe');
-const FOLDER = path.join(app.getPath('appData'), 'Blackmagic Design', 'DaVinci Resolve', 'Support', 'Fusion', 'QuickCaptions Styles');
+const MAC = process.platform === 'darwin';
+const SCRIPT_HOST = MAC
+    ? '/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript'
+    : path.join(process.env.ProgramFiles, 'Blackmagic Design', 'DaVinci Resolve', 'fuscript.exe');
+// Resolve's own folder for the person using it. On a Mac it has no "Support" level.
+const FOLDER = path.join(app.getPath('appData'), 'Blackmagic Design', 'DaVinci Resolve', MAC ? '' : 'Support', 'Fusion', 'QuickCaptions Styles');
 const QUICK = 20_000;
 
 // Runs one job in Resolve. Resolves to the job's answer, or to { problem } when it can't be done.
@@ -71,6 +75,8 @@ function openWindow() {
         webPreferences: { preload: path.join(__dirname, 'preload.js') },
     });
     window.removeMenu();
+    // A full-screen Resolve has a space of its own on a Mac, where other windows don't show without this.
+    if (MAC) window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.loadFile('index.html');

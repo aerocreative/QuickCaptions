@@ -79,7 +79,7 @@ function openStore(folder) {
     };
 }
 
-// Leaves out what Windows doesn't allow in a file name.
+// Leaves out what Windows doesn't allow in a file name, on a Mac too, so looks can be shared between them.
 const safeName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().replace(/[. ]+$/, '');
 
 module.exports = { openStore, describe, safeName };

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Files from an older version that this one no longer has.
+rm -rf "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins/com.aerocreative.quickcaptions"

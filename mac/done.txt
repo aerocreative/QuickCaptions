@@ -1,0 +1,3 @@
+QuickCaptions is installed.
+
+Restart DaVinci Resolve. You'll find it under Workspace > Workflow Integrations.

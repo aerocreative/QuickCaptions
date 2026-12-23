@@ -396,7 +396,7 @@ async function generate() {
             captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption.to - caption.from, timeline.rate) })),
         });
         finished = answer.problem ? problemText(answer)
-            : answer.missingFont ? `Done, but this PC doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
+            : answer.missingFont ? `Done, but this computer doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
             : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.`;
         templateLooks = (await quick.load()).templates;
         return answer;
