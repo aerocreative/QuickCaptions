@@ -13,12 +13,16 @@ const SCRIPT_HOST = MAC
 const FOLDER = path.join(app.getPath('appData'), 'Blackmagic Design', 'DaVinci Resolve', MAC ? '' : 'Support', 'Fusion', 'QuickCaptions Styles');
 const QUICK = 20_000;
 
+const running = new Set();
+let closing = false; // the window was closed while something was running
+
 // Runs one job in Resolve. Resolves to the job's answer, or to { problem } when it can't be done.
 function run(job, { timeout, onProgress } = {}) {
     return new Promise((finish) => {
         const host = spawn(SCRIPT_HOST, ['-q', '-l', 'lua', path.join(__dirname, 'engine.lua')], {
             stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, timeout,
         });
+        running.add(host);
         let answer = { problem: 'connect' };
         let unread = '';
         host.stdout.setEncoding('utf8');
@@ -32,8 +36,13 @@ function run(job, { timeout, onProgress } = {}) {
                 else onProgress?.(said.progress);
             }
         });
-        host.on('error', () => finish(answer));
-        host.on('close', () => finish(answer));
+        const done = () => {
+            running.delete(host);
+            finish(answer);
+            if (closing && !running.size) app.quit();
+        };
+        host.on('error', done);
+        host.on('close', done);
         // The host can be gone before it has read everything. 'close' reports that.
         host.stdin.on('error', () => {});
         host.stdin.end(toLua(job));
@@ -81,6 +90,13 @@ function openWindow() {
     if (MAC) window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // Stopping halfway would leave loose titles on the timeline and lose In and Out, so a job finishes first.
+    window.on('close', (event) => {
+        if (!running.size) return;
+        event.preventDefault();
+        closing = true;
+        window.hide();
+    });
     window.loadFile('index.html');
     return window;
 }
@@ -96,7 +112,8 @@ if (!app.requestSingleInstanceLock()) {
         const window = openWindow();
         app.on('second-instance', () => {
             if (window.isMinimized()) window.restore();
-            window.focus();
+            closing = false;
+            window.show();
         });
     });
 }

@@ -144,6 +144,23 @@ world = newWorld()
 run((generate():gsub("words={}", "words={},motion={scale={{0,0.5},{4,1.1}}}")))
 assert(world.items[2].text.tool.inputs.Size.keys[4][1] == 0.1 * 1.1)
 
+-- Captions go in ten at a time. All of them get there, whatever the count, and a late failure takes them all away.
+local function many(count)
+    local list = {}
+    for i = 0, count - 1 do list[#list + 1] = ("{from=%d,to=%d,text='%d',words={}}"):format(86400 + i * 20, 86420 + i * 20, i + 1) end
+    return ([[{name="generate",timeline="t",track=1,height=0.36,captions={%s}}]]):format(table.concat(list, ","))
+end
+for _, count in ipairs({ 1, 10, 23 }) do
+    world = newWorld()
+    answer, said = run(many(count))
+    has(answer, ('"made":%d'):format(count))
+    assert(#world.placed == count and #said == count + 1)
+    for i, it in ipairs(world.items) do assert(it.from == 86380 + i * 20 and it.to == it.from + 20 and it.text.tool.inputs.StyledText == tostring(i)) end
+end
+world = newWorld({ refuse = 13 })
+has(run(many(23)), '"problem":"place"')
+assert(world.deleted == 20 and #world.video == 2)
+
 -- A failure halfway takes the new track away again and leaves the old one on.
 world = newWorld({ refuse = 2 })
 has(run(generate()), '"problem":"place"')

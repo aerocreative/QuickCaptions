@@ -437,14 +437,12 @@ end
 
 -- Titles can only be put in at the playhead, where they cut into the edit. So they go in after the end of the
 -- timeline, one behind the other, and move into place from there.
-local function placeTitles(timeline, captions, trackIndex, clock, made)
-    -- One frame past it, because sound can end partway through a frame and would be cut there.
-    if not movePlayhead(timeline, timeline:GetEndFrame() + 1, clock) then stop("title") end
-    for i = 1, #captions do
+local function placeTitles(timeline, captions, first, last, trackIndex, made)
+    for i = first, last do
         made[i] = timeline:InsertFusionTitleIntoTimeline("Text+") or stop("title")
     end
-    for i, caption in ipairs(captions) do
-        local item = made[i]
+    for i = first, last do
+        local item, caption = made[i], captions[i]
         local length = caption.to - caption.from
         -- Shorter before moving and longer after, so it never runs over the title beside it.
         if length < item:GetDuration() then item:SetEnd(item:GetStart() + length) end
@@ -453,11 +451,9 @@ local function placeTitles(timeline, captions, trackIndex, clock, made)
     end
 end
 
-local function placeTemplate(project, captions, trackIndex, name, made)
-    local template
-    for _, clip in ipairs(templatesIn(project)) do template = template or (clip:GetName() == name and clip) end
-    if not template then stop("template") end
-    for i, caption in ipairs(captions) do
+local function placeTemplate(project, captions, first, last, trackIndex, template, made)
+    for i = first, last do
+        local caption = captions[i]
         local added = project:GetMediaPool():AppendToTimeline({ {
             mediaPoolItem = template, startFrame = 0, endFrame = caption.to - caption.from - 1,
             trackIndex = trackIndex, recordFrame = caption.from,
@@ -514,17 +510,29 @@ function jobs.generate(job)
         timeline:SetTrackName("video", trackIndex, TRACK_NAME)
         -- With In and Out set, a new title is squeezed in between them.
         timeline:ClearMarkInOut("all")
+        local template
         if job.template then
-            placeTemplate(project, job.captions, trackIndex, job.template, made)
-        else
-            placeTitles(timeline, job.captions, trackIndex, clock, made)
+            for _, clip in ipairs(templatesIn(project)) do template = template or (clip:GetName() == job.template and clip) end
+            if not template then stop("template") end
+        -- One frame past the end, because sound can end partway through a frame and would be cut there.
+        elseif not movePlayhead(timeline, timeline:GetEndFrame() + 1, clock) then
+            stop("title")
         end
-        for i, caption in ipairs(job.captions) do
-            local item = made[i]
-            if item:GetStart() ~= caption.from or item:GetEnd() ~= caption.to then stop("place") end
-            font = style(item, caption, job, look)
-            item:SetClipColor("Green")
-            say({ progress = i })
+        -- Resolve freezes for seconds when many titles go in at once, and one at a time is a lot slower.
+        for first = 1, #job.captions, 10 do
+            local last = math.min(first + 9, #job.captions)
+            if template then
+                placeTemplate(project, job.captions, first, last, trackIndex, template, made)
+            else
+                placeTitles(timeline, job.captions, first, last, trackIndex, made)
+            end
+            for i = first, last do
+                local item, caption = made[i], job.captions[i]
+                if item:GetStart() ~= caption.from or item:GetEnd() ~= caption.to then stop("place") end
+                font = style(item, caption, job, look)
+                item:SetClipColor("Green")
+                say({ progress = i })
+            end
         end
     end)
     if not fine then

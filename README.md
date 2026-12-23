@@ -35,7 +35,7 @@ To check the file first, open Terminal and type `shasum -a 256 ~/Downloads/Quick
 1. Open your timeline.
 2. Go to **Workspace > Workflow Integrations > QuickCaptions**.
 3. Pick a look, an animation, a position and how many characters fit on a line.
-4. Click **Generate captions**. If the timeline has no subtitles yet, Resolve makes them from the audio first, which can take a few minutes.
+4. Click **Generate captions**. If the timeline has no subtitles yet, Resolve makes them from the audio first, which can take a few minutes. You can close the window while it works. It finishes the captions first.
 
 If a word is wrong, fix it in the subtitle track and generate again. QuickCaptions uses the subtitles that are there and never changes them. You can also make them yourself first, with **Timeline > Create Subtitles from Audio**.
 
