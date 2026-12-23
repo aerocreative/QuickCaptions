@@ -154,8 +154,17 @@ function answerWindow(host, store) {
         return { opened: true };
     });
 
-    let lastMade = null;
-    ipcMain.handle('show-made', () => lastMade && shell.showItemInFolder(lastMade));
+    // The part that goes into the editor comes along with the app.
+    ipcMain.handle('add-on', async () => {
+        const [file] = fs.readdirSync(path.join(__dirname, 'add-on'));
+        const from = path.join(__dirname, 'add-on', file);
+        // Creative Cloud installs Premiere's. Blender takes a file that someone picks.
+        if (editor === 'premiere') return { problem: await shell.openPath(from) ? 'creative-cloud' : undefined };
+        const copy = path.join(app.getPath('downloads'), file);
+        fs.copyFileSync(from, copy);
+        shell.showItemInFolder(copy);
+        return {};
+    });
 
     ipcMain.handle('generate', job(async (report, { output, style, em, line, captions, across, height, highlight, track, font }) => {
         const { rate, width, height: tall, id, start } = now;
@@ -186,7 +195,6 @@ function answerWindow(host, store) {
             }
             answer = await place({ captions, text: { style, em, line, scene, fontFile } });
         }
-        lastMade = answer.file ?? file ?? null;
         return { made: captions.length, file, ...answer };
     }));
 }
@@ -238,7 +246,8 @@ if (!app.requestSingleInstanceLock()) {
         const allowed = (permission) => permission === 'local-fonts';
         inside.setPermissionCheckHandler((_, permission) => allowed(permission));
         inside.setPermissionRequestHandler((_, permission, answer) => answer(allowed(permission)));
-        answerWindow(EDITORS[editor](), openLooks(path.join(app.getPath('appData'), 'QuickCaptions'), editor));
+        // Not "QuickCaptions": the Resolve version keeps its window's cache there and removes it when it's uninstalled.
+        answerWindow(EDITORS[editor](), openLooks(path.join(app.getPath('appData'), 'QuickCaptions Looks'), editor));
         openWindow();
     });
 }

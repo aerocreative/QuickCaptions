@@ -18,5 +18,5 @@ contextBridge.exposeInMainWorld('quick', {
     removeLook: ask('remove-look'),
     openProject: ask('open-project'),
     openSrt: ask('open-srt'),
-    showMade: ask('show-made'),
+    addOn: ask('add-on'),
 });

@@ -58,6 +58,7 @@ function drawExtras() {
     $('output-help').textContent = settings.output === 'text' ? EDITOR.limits
         : 'Every animation works. To change a word or the look, change it here and generate again.';
     $('open-srt').disabled = busy || !timeline || Boolean(timeline.problem);
+    $('add-on').hidden = !EDITOR.addOn || timeline?.problem !== 'connect';
     $('project').hidden = quick.editor !== 'shotcut';
     $('project-name').textContent = timeline && !timeline.problem ? timeline.name : 'None open';
     $('open-project').disabled = busy;
@@ -110,6 +111,11 @@ function startExtras() {
         change({ look: '', style: style ?? settings.style });
         redraw();
         say(`Deleted ${name}. It's still in the window, so Save brings it back.`);
+    });
+    if (EDITOR.addOn) $('get-add-on').textContent = EDITOR.addOn.button;
+    $('get-add-on').addEventListener('click', async () => {
+        const answer = await quick.addOn();
+        say(answer.problem ? problemText(answer) : EDITOR.addOn.next);
     });
     $('open-project').addEventListener('click', async () => {
         if (await quick.openProject()) await reread();
