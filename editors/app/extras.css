@@ -1,0 +1,7 @@
+/* What only the Blender, Premiere and Shotcut versions have. The rest is in window.css. */
+.value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#output label { white-space: nowrap; }
+#font { flex: 3 1 0; }
+#face { flex: 2 1 0; }
+#font::picker(select), #face::picker(select) { max-height: 50vh; }
+#size-value { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }

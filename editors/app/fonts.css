@@ -1,0 +1,6 @@
+/* The fonts that come along, so they work before they're installed on the computer. */
+@font-face { font-family: "Bangers"; src: url("fonts/Bangers-Regular.ttf"); }
+@font-face { font-family: "Hind"; font-weight: 700; src: url("fonts/Hind-Bold.ttf"); }
+@font-face { font-family: "Montserrat"; font-weight: 600; src: url("fonts/Montserrat-SemiBold.ttf"); }
+@font-face { font-family: "Montserrat"; font-weight: 700; src: url("fonts/Montserrat-Bold.ttf"); }
+@font-face { font-family: "Roboto"; src: url("fonts/Roboto-Regular.ttf"); }

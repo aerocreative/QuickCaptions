@@ -1,0 +1,244 @@
+// The app for Blender, Premiere and Shotcut. It opens the window, draws the caption video and has the editor
+// place it. Which editor this copy is for is in package.json. It never uses the network.
+const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const { openLooks } = require('./looks.js');
+const { openLink } = require('./link.js');
+const { film } = require('./film.js');
+const { readSrt, writeSrt } = require('./srt.js');
+const { cutWords } = require('./words.js');
+const shotcut = require('./shotcut.js');
+const { editor, productName } = require('./package.json');
+
+const MAC = process.platform === 'darwin';
+const BIGGEST_SRT = 5_000_000;
+
+let window;
+let running = 0;
+let closing = false; // the window was closed while something was running
+
+// ------------------------------------------------------------------ files
+
+function unused(folder, name, extension) {
+    for (let count = 1; ; count++) {
+        const file = path.join(folder, `${name}${count > 1 ? ` ${count}` : ''}${extension}`);
+        if (!fs.existsSync(file)) return file;
+    }
+}
+
+// Next to the project, or with the user's videos when the project hasn't been saved yet.
+function folderFor(timeline) {
+    const own = timeline.folder && fs.existsSync(timeline.folder);
+    const folder = path.join(own ? timeline.folder : app.getPath('videos'), 'QuickCaptions');
+    fs.mkdirSync(folder, { recursive: true });
+    return folder;
+}
+
+const plainName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().replace(/[. ]+$/, '').slice(0, 80) || 'Captions';
+
+// ------------------------------------------------------------------ the editors
+// Each one can read() the timeline, and place() a caption video or its own text there.
+
+function linked(findFolder) {
+    const ask = openLink(findFolder);
+    return {
+        read: () => ask('read'),
+        place: (plan, onProgress) => ask('place', { plan }, { timeout: 60_000, onProgress }),
+    };
+}
+
+const EDITORS = {
+    // The add-on starts this app and says which folder it's listening in.
+    blender: () => linked(() => linkFolder),
+    // The panel can only write in its own folder, which Adobe keeps in a place that has Premiere's version in it.
+    premiere: () => linked(() => {
+        const storage = path.join(app.getPath('appData'), 'Adobe', 'UXP', 'PluginsStorage', 'PPRO');
+        const found = [];
+        for (const version of fs.existsSync(storage) ? fs.readdirSync(storage) : []) {
+            for (const kind of ['External', 'Developer']) {
+                const folder = path.join(storage, version, kind, 'com.aerocreative.quickcaptions.premiere', 'PluginData');
+                const sign = path.join(folder, 'open.json');
+                if (fs.existsSync(sign)) found.push({ folder, at: fs.statSync(sign).mtimeMs });
+            }
+        }
+        return found.sort((a, b) => b.at - a.at)[0]?.folder;
+    }),
+    // Shotcut has no way in for other programs, so this works on the project file and saves a copy.
+    shotcut: () => {
+        let file = null;
+        return {
+            async read() {
+                if (!file || !fs.existsSync(file)) return { problem: 'project' };
+                const project = shotcut.readProject(fs.readFileSync(file, 'utf8'));
+                if (!project) return { problem: 'unreadable' };
+                return { ...project, id: file, name: path.basename(file, '.mlt'), folder: path.dirname(file), start: 0, range: null };
+            },
+            async place(plan) {
+                const made = shotcut.addCaptions(fs.readFileSync(file, 'utf8'), plan);
+                const name = path.basename(file, '.mlt').replace(/ with captions( \d+)?$/, '');
+                const copy = unused(path.dirname(file), `${name} with captions`, '.mlt');
+                fs.writeFileSync(copy, made, { flag: 'wx' });
+                return { file: copy };
+            },
+            async open() {
+                const { filePaths: [picked] } = await dialog.showOpenDialog(window, {
+                    title: 'Open a Shotcut project', properties: ['openFile'], filters: [{ name: 'Shotcut project', extensions: ['mlt'] }],
+                });
+                if (picked) file = picked;
+                return Boolean(picked);
+            },
+        };
+    },
+};
+
+let linkFolder = '';
+const takeLink = (args) => { linkFolder = args.find((arg) => arg.startsWith('--link='))?.slice('--link='.length) || linkFolder; };
+
+// ------------------------------------------------------------------ what the window can ask for
+
+function answerWindow(host, store) {
+    const srt = new Map(); // timeline: { name, text }, opened by hand
+    let now = null; // the timeline as it was read last
+    let heard = []; // the timing of the words on each of its tracks, where the editor knows it
+
+    const job = (work) => async (event, ...given) => {
+        running++;
+        try {
+            return await work((amount) => event.sender.isDestroyed() || event.sender.send('progress', amount), ...given);
+        } catch (error) {
+            // Leaves out where files are on this computer.
+            return { problem: 'error', detail: String(error.message).replace(/(?:[A-Z]:)?[\\/][^'"]*[\\/]/gi, '') };
+        } finally {
+            running--;
+            if (closing && !running) app.quit();
+        }
+    };
+
+    ipcMain.handle('load', () => store.load());
+    ipcMain.handle('keep-settings', (_, settings) => store.keepSettings(settings));
+    ipcMain.handle('keep-presets', (_, presets) => store.keepPresets(presets));
+    ipcMain.handle('save-look', (_, { name, style }) => {
+        store.keepLook(name, style);
+        return { name };
+    });
+    ipcMain.handle('remove-look', (_, name) => store.removeLook(name));
+
+    ipcMain.handle('read', job(async () => {
+        const timeline = await host.read();
+        if (timeline.problem) return timeline;
+        const [frames, seconds] = timeline.rate;
+        const added = srt.get(timeline.id);
+        const cut = timeline.tracks.map(({ words, ...track }) => (words ? { ...track, ...cutWords(words, timeline.rate) } : track));
+        heard = cut.map((track) => track.heard);
+        const tracks = cut.map(({ heard: _, ...track }) => track);
+        if (added) tracks.push({ name: added.name, on: true, subtitles: readSrt(added.text, timeline.rate, timeline.start) });
+        now = timeline;
+        return { ...timeline, exact: timeline.rate, rate: frames / seconds, tracks, templates: [] };
+    }));
+    // Only Premiere's transcripts say when each word was said.
+    ipcMain.handle('listen', (_, track) => ({ words: heard[track] ?? [] }));
+    ipcMain.handle('subtitle', () => ({ problem: 'speech' }));
+
+    ipcMain.handle('open-project', () => host.open?.());
+    ipcMain.handle('open-srt', async () => {
+        if (!now) return { problem: 'timeline' };
+        const { filePaths: [file] } = await dialog.showOpenDialog(window, {
+            title: 'Open a subtitle file', properties: ['openFile'], filters: [{ name: 'Subtitles', extensions: ['srt'] }],
+        });
+        if (!file) return {};
+        if (fs.statSync(file).size > BIGGEST_SRT) return { problem: 'srt' };
+        const text = fs.readFileSync(file, 'utf8');
+        if (!readSrt(text, now.rate).length) return { problem: 'srt' };
+        srt.set(now.id, { name: path.basename(file), text });
+        return { opened: true };
+    });
+
+    let lastMade = null;
+    ipcMain.handle('show-made', () => lastMade && shell.showItemInFolder(lastMade));
+
+    ipcMain.handle('generate', job(async (report, { output, style, em, line, captions, across, height, highlight, track, font }) => {
+        const { rate, width, height: tall, id, start } = now;
+        const scene = { style, width, height: tall, across, up: height, highlight };
+        const place = async (plan) => host.place({ ...plan, timeline: id, track }, plan.file ? undefined : report);
+        let file;
+        let answer;
+        if (output === 'clips') {
+            file = unused(folderFor(now), `${plainName(now.name)} captions`, '.mov');
+            const starts = await film(file, { scene, rate, captions }, report);
+            const placed = captions.map(({ from, to, text }, i) => ({ from, to, text, at: starts[i] }));
+            const frames = captions.reduce((sum, { from, to }) => sum + to - from, 0);
+            try {
+                answer = await place({ captions: placed, file, frames });
+            } catch (error) {
+                answer = { problem: 'error', detail: error.message };
+            }
+            if (answer.problem) fs.rmSync(file, { force: true });
+        } else if (editor === 'premiere') {
+            file = unused(folderFor(now), `${plainName(now.name)} captions`, '.srt');
+            fs.writeFileSync(file, writeSrt(captions, rate, start), { flag: 'wx' });
+            answer = await place({ file, captions: [] });
+        } else {
+            let fontFile;
+            if (font) {
+                fontFile = font.file ? path.join(__dirname, 'fonts', path.basename(font.file)) : path.join(app.getPath('temp'), `quickcaptions-${plainName(font.name)}.ttf`);
+                if (font.data) fs.writeFileSync(fontFile, font.data);
+            }
+            answer = await place({ captions, text: { style, em, line, scene, fontFile } });
+        }
+        lastMade = answer.file ?? file ?? null;
+        return { made: captions.length, file, ...answer };
+    }));
+}
+
+// ------------------------------------------------------------------ the window
+
+function openWindow() {
+    window = new BrowserWindow({
+        width: 840, height: 800, minWidth: 400, minHeight: 400, useContentSize: true,
+        title: productName, backgroundColor: '#1b1b1f',
+        // Otherwise it disappears behind the editor as soon as someone clicks there.
+        alwaysOnTop: editor !== 'shotcut',
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), additionalArguments: [`--editor=${editor}`] },
+    });
+    window.removeMenu();
+    if (MAC) window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.on('close', (event) => {
+        if (!running) return;
+        event.preventDefault();
+        closing = true;
+        window.hide();
+    });
+    window.loadFile('index.html');
+}
+
+if (!app.requestSingleInstanceLock()) {
+    app.quit();
+} else {
+    takeLink(process.argv);
+    app.commandLine.appendSwitch('disable-background-networking');
+    app.commandLine.appendSwitch('disable-component-update');
+    app.on('window-all-closed', () => app.quit());
+    app.on('second-instance', (_, args) => {
+        takeLink(args);
+        if (!window) return;
+        if (window.isMinimized()) window.restore();
+        closing = false;
+        window.show();
+        window.focus();
+    });
+    app.whenReady().then(() => {
+        const inside = session.defaultSession;
+        // With a language set, Chromium downloads a spelling dictionary.
+        inside.setSpellCheckerLanguages([]);
+        // Nothing but this app's own files, and nothing but the list of fonts from the computer.
+        inside.webRequest.onBeforeRequest((request, answer) => answer({ cancel: !request.url.startsWith('file:') && !request.url.startsWith('devtools:') }));
+        const allowed = (permission) => permission === 'local-fonts';
+        inside.setPermissionCheckHandler((_, permission) => allowed(permission));
+        inside.setPermissionRequestHandler((_, permission, answer) => answer(allowed(permission)));
+        answerWindow(EDITORS[editor](), openLooks(path.join(app.getPath('appData'), 'QuickCaptions'), editor));
+        openWindow();
+    });
+}

@@ -6,16 +6,11 @@ const SPOTS = { Top: 0.78, Upper: 0.64, Middle: 0.5, Lower: 0.36 }; // heights f
 const heightOf = (spot) => SPOTS[spot] ?? spot;
 const spotAt = (height) => Object.keys(SPOTS).find((name) => Math.abs(SPOTS[name] - height) < 0.001) ?? height;
 const acrossOf = (style) => style?.place?.across ?? 0.5;
-const PLAIN = {
-    font: 'Open Sans', weight: 600, italic: false, size: 0.09, lineSpacing: 1,
-    fill: 'rgb(255 255 255 / 1)', outline: null, box: null, shadow: null,
-};
 const SAMPLE = 'Your caption here';
 const EXAMPLE = 'This is where your captions will sit on the screen';
 const PREVIEW = { fps: 25, length: 50, pause: 10 };
 
 // What each app covers, in the pixels of its 1080 x 1920 picture.
-const SCREEN = { width: 1080, height: 1920 };
 const covers = (name, left, top, right = SCREEN.width, bottom = SCREEN.height) => ({ name, left, top, right, bottom });
 const APPS = {
     Reels: { picture: 'reels.png', covered: [
@@ -29,21 +24,7 @@ const APPS = {
     ] },
 };
 
-const PROBLEMS = {
-    connect: 'QuickCaptions can\'t reach Resolve. In Resolve, open Preferences > System > General and set "External scripting using" to Local.',
-    timeline: 'Open a timeline in Resolve first.',
-    track: 'Resolve wouldn\'t add a video track. Check that the timeline isn\'t locked.',
-    title: 'Resolve wouldn\'t add a Text+ title. Open the Edit page and try again.',
-    place: 'Resolve wouldn\'t move a caption into place, so the new track was removed.',
-    template: 'That template can\'t be used. Check that it\'s still in the Snap Captions bin.',
-    textless: 'That template has no Text+ in it, so there\'s nowhere to put the words.',
-    look: 'That look can\'t be used, because its file is missing, damaged or has code in it. Save it again from a Text+ clip.',
-    park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
-    changed: 'Another timeline is open now. Check the settings and try again.',
-    write: 'Resolve couldn\'t save that look.',
-    speech: 'Resolve didn\'t find any words to make subtitles from. Check that this timeline has a clip with someone talking and that its audio is switched on.',
-};
-const problemText = ({ problem, detail }) => PROBLEMS[problem] ?? `Resolve stopped with an error: ${detail}`;
+const problemText = ({ problem, detail }) => HOST.problems[problem] ?? HOST.stopped(detail);
 
 let settings;
 let defaults;
@@ -54,21 +35,14 @@ let timeline = null; // what engine.lua read last, or { problem }
 let heard = null; // { of, words }: what Resolve heard, and the subtitles it belongs to
 let busy = false;
 
-
 // ------------------------------------------------------------------ helpers
-
-function element(tag, properties = {}, children = []) {
-    const made = Object.assign(document.createElement(tag), properties);
-    made.append(...children);
-    return made;
-}
 
 const option = (value, label = value) => element('option', { value, textContent: label });
 
 // The value of the look list says where a look comes from: '', 'look:Name' or 'template:Name'.
 function lookFrom(value) {
-    const [, kind = '', name = 'Plain Text+'] = value.match(/^(look|template):(.*)$/s) ?? [];
-    if (!kind) return { kind, name, style: PLAIN };
+    const [, kind = '', name = HOST.plain.name] = value.match(/^(look|template):(.*)$/s) ?? [];
+    if (!kind) return { kind, name, style: HOST.plain.style() };
     return { kind, name, style: (kind === 'look' ? looks[name] : templateLooks[name] ?? KNOWN_TEMPLATES[name]) ?? null };
 }
 
@@ -99,67 +73,6 @@ function captionsNow() {
 }
 
 const plainText = (caption) => caption.lines.map((line) => line.join(' ')).join('\n');
-
-// ------------------------------------------------------------------ drawing a look
-
-const lineRatios = new Map();
-
-// How tall a line is in a font, for a letter size of 1.
-function lineRatio(style) {
-    const key = `${style.italic ? 'italic' : 'normal'} ${style.weight} 100px "${style.font}", "Segoe UI", sans-serif`;
-    if (!lineRatios.has(key)) {
-        const probe = element('span', { textContent: 'x' });
-        probe.style.cssText = 'position: absolute; visibility: hidden; line-height: normal';
-        probe.style.font = key;
-        document.body.append(probe);
-        lineRatios.set(key, probe.getBoundingClientRect().height / 100);
-        probe.remove();
-    }
-    return lineRatios.get(key);
-}
-
-// Two copies of the same text: see .behind and .front in window.css.
-function layers(makeText) {
-    return ['behind', 'front'].map((className) => element('span', { className, ariaHidden: className === 'behind' ? 'true' : null }, [
-        element('span', { className: 'lines' }, makeText(className === 'front')),
-    ]));
-}
-
-// `width` is the width of the drawn video frame. Without it the letters keep a fixed size.
-// A look read from Resolve has a Text+ size. A known template has measured pixels instead, on a frame 1080 wide.
-function dress(node, style, width) {
-    const ratio = lineRatio(style);
-    // One line of Text+ is 0.8 x Size x the frame's width tall, whatever the font.
-    const em = style.em ?? 0.8 * style.size * SCREEN.width / ratio;
-    const inEm = (pixels) => `${pixels / em}em`;
-    // The outline is drawn on both sides of the letter's edge, and the letter covers the inner half.
-    // Text+ adds half of Thickness x Size x the frame's width on each side.
-    const outline = style.outline && (style.outline.pixels ? inEm(2 * style.outline.pixels) : inEm(style.outline.thickness * style.size * SCREEN.width));
-    const { shadow, side, box } = style;
-    // Text+ moves the shadow by parts of Size x the frame's width. A known template has it in letter sizes.
-    const unit = style.em ? 1 : style.size * SCREEN.width / em;
-    const shadows = side ? Array.from({ length: 14 }, (_, i) => `${inEm(side.x * (i + 1) / 14)} ${inEm(side.y * (i + 1) / 14)} ${side.color}`)
-        : shadow ? [`${shadow.x * unit}em ${-shadow.y * unit}em ${shadow.blur ?? 0}em ${shadow.color}`] : [];
-    const [behind, front] = node.children;
-    Object.assign(node.style, {
-        fontFamily: `"${style.font}", "Segoe UI", sans-serif`,
-        fontWeight: style.weight,
-        fontStyle: style.italic ? 'italic' : 'normal',
-        fontSize: `${width ? em * width / SCREEN.width : 28}px`,
-        lineHeight: width ? style.line / style.em || ratio * style.lineSpacing : '',
-    });
-    front.style.color = style.fill;
-    Object.assign(behind.style, {
-        color: outline ? style.outline.color : 'transparent',
-        webkitTextStroke: outline ? `${outline} ${style.outline.color}` : '',
-        textShadow: shadows.join(', '),
-        // On the whole layer, so boxes that overlap don't get darker there.
-        opacity: box?.alpha ?? 1,
-    });
-    node.style.setProperty('--box', box?.color ?? 'transparent');
-    node.style.setProperty('--round', box?.corner ? inEm(box.corner) : `${(box?.round ?? 0) / 2}em`);
-    node.style.setProperty('--pad', box?.pad ? box.pad.map(inEm).join(' ') : '.08em .16em');
-}
 
 // ------------------------------------------------------------------ the preview box
 
@@ -264,7 +177,7 @@ function fillLooks() {
     const templates = timeline?.templates ?? [];
     const { kind, name } = lookFrom(settings.look);
     const byName = Object.keys(looks).sort((a, b) => a.localeCompare(b));
-    const list = [option('', 'Plain Text+'), ...byName.map((look) => option(`look:${look}`, look))];
+    const list = [option('', HOST.plain.name), ...byName.map((look) => option(`look:${look}`, look))];
     const missing = kind === 'look' ? !(name in looks) : kind === 'template' && timeline && !timeline.problem && !templates.includes(name);
     if (missing || (kind === 'template' && !templates.includes(name))) list.push(option(settings.look, missing ? `${name} (missing)` : name));
     if (templates.length) {
@@ -306,11 +219,11 @@ function fillPresets() {
 function timingNote() {
     if (!settings.highlight || !track()?.subtitles.length) return '';
     const words = heardWords();
-    if (!words) return 'Resolve listens for the timing of each word first.';
-    if (!words.length) return 'Resolve couldn\'t make out the words, so their timing is estimated.';
+    if (!words) return HOST.timing.before;
+    if (!words.length) return HOST.timing.none;
     const captions = captionsNow();
     const estimated = captions.filter((caption) => caption.estimated).length;
-    return estimated ? `Word timing is estimated in ${estimated} of ${captions.length} captions, where Resolve heard something else.` : '';
+    return estimated ? HOST.timing.some(estimated, captions.length) : '';
 }
 
 const count = (number) => `${number} ${number === 1 ? 'caption' : 'captions'}`;
@@ -318,10 +231,10 @@ const count = (number) => `${number} ${number === 1 ? 'caption' : 'captions'}`;
 function normalStatus() {
     if (!timeline) return 'Reading the timeline';
     if (timeline.problem) return problemText(timeline);
-    if (needsSubtitles()) return 'Timeline is currently empty. Generation uses Resolve\'s built in caption service.';
+    if (needsSubtitles()) return HOST.empty;
     if (!track().subtitles.length) return 'This subtitle track is empty.';
     if (!captionsNow().length && timeline.range) return 'There are no captions between In and Out.';
-    return `Captions are already present. This will apply animations to ${timeline.range ? 'the ones between In and Out' : 'these captions'}.`;
+    return HOST.ready(Boolean(timeline.range));
 }
 
 const say = (text) => { $('status').textContent = text; };
@@ -359,9 +272,10 @@ function draw() {
     for (const app of $('apps').querySelectorAll('input')) app.checked = app.value === settings.app;
     $('screen').src = APPS[settings.app].picture;
     $('screen').alt = `Example ${settings.app} screen with its buttons and post text`;
-    if (!busy) $('generate').textContent = needsSubtitles() || !track() ? 'Generate captions' : 'Apply animations';
-    $('generate').disabled = busy || !(needsSubtitles() || captionsNow().length);
+    if (!busy) $('generate').textContent = needsSubtitles() || !track() ? 'Generate captions' : HOST.again;
+    $('generate').disabled = busy || !((HOST.makesSubtitles && needsSubtitles()) || captionsNow().length);
     drawScreen();
+    HOST.draw?.();
 }
 
 function redraw() {
@@ -448,7 +362,7 @@ async function generate() {
         if (now.problem) return now;
         if (!same) return { problem: 'changed' };
 
-        const fresh = needsSubtitles();
+        const fresh = HOST.makesSubtitles && needsSubtitles();
         if (fresh) {
             say('Resolve is making subtitles from the audio. This can take a few minutes.');
             finished = await makeSubtitles();
@@ -466,7 +380,7 @@ async function generate() {
                 say(`Listening for when each word is said, ${Math.round(percent)}% done`);
                 progress(percent / 100);
             });
-            const answer = await quick.listen();
+            const answer = await quick.listen(settings.track);
             // Without a transcript the timing is estimated, so this never stops the captions.
             heard = { of, words: answer.words ?? [] };
         }
@@ -486,11 +400,12 @@ async function generate() {
             height: heightOf(settings.spot),
             across: acrossOf(style),
             color: settings.highlight ? hexToRgb(settings.highlightColor) : undefined,
+            ...await HOST.job?.(captions),
             captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption.to - caption.from, timeline.rate) })),
         });
         if (answer.problem) return answer;
         finished = answer.missingFont ? `Done, but this computer doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
-            : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.${fresh ? ' If a word is wrong, fix it in the subtitle track and apply animations again.' : ''}`;
+            : HOST.made(count(captions.length), captions.length, fresh, answer);
         templateLooks = (await quick.load()).templates;
     });
     if (result?.problem) finished = problemText(result);
@@ -543,9 +458,9 @@ async function deletePreset() {
 
 async function saveLook() {
     const existing = () => Object.keys(looks).map((look) => look.toLowerCase());
-    const name = await askName({ title: 'Save the look of the Text+ clip under the playhead', taken: (asked) => existing().includes(asked.toLowerCase()) });
+    const name = await askName({ title: HOST.saveTitle, taken: (asked) => existing().includes(asked.toLowerCase()) });
     if (!name) return;
-    const answer = await work('Saving the look', () => quick.saveLook(name));
+    const answer = await work('Saving the look', () => quick.saveLook(HOST.look(name)));
     if (answer.problem) return say(problemText(answer));
     ({ looks } = await quick.load());
     change(withPlace(`look:${answer.name}`));
@@ -612,6 +527,7 @@ async function start() {
     ({ settings, defaults, presets, looks, templates: templateLooks } = await quick.load());
     build();
     listen();
+    HOST.start?.();
     redraw();
     say(normalStatus());
     await document.fonts.ready;
