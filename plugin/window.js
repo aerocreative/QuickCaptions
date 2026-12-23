@@ -30,7 +30,7 @@ const PROBLEMS = {
     park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
     changed: 'Another timeline is open now. Check the settings and press Generate captions again.',
     write: 'Resolve couldn\'t save that look.',
-    speech: 'Resolve couldn\'t make subtitles. Check that this timeline has a clip with someone talking and that its audio is switched on.',
+    speech: 'Resolve didn\'t find any words to make subtitles from. Check that this timeline has a clip with someone talking and that its audio is switched on.',
 };
 const problemText = ({ problem, detail }) => PROBLEMS[problem] ?? `Resolve stopped with an error: ${detail}`;
 
@@ -387,7 +387,7 @@ async function makeSubtitles() {
     if (timeline.problem) return problemText(timeline);
     settings.track = Math.max(0, timeline.tracks.findIndex(({ subtitles }) => subtitles.length));
     redraw();
-    return captionsNow().length ? '' : needsSubtitles() ? 'Resolve didn\'t hear any words in this timeline.' : normalStatus();
+    return captionsNow().length ? '' : normalStatus();
 }
 
 async function generate() {

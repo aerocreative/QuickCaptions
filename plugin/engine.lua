@@ -144,10 +144,14 @@ end
 -- Passes on how far Resolve is until it's done. False when it gave up.
 local function finished(project, statusName)
     local shown
+    local idle = 0
     while true do
         local status = project[statusName](project) or {}
         if status.Error or status.JobStatus == "Failed" or status.JobStatus == "Cancelled" then return false end
         if status.JobStatus == "Complete" then return true end
+        -- Five seconds of nothing means it never started.
+        idle = (status.JobStatus or "Inactive") == "Inactive" and idle + 1 or 0
+        if idle == 10 then return false end
         local percent = status.CompletionPercentage
         if percent and percent ~= shown then say({ progress = percent }) end
         shown = percent
@@ -155,14 +159,24 @@ local function finished(project, statusName)
     end
 end
 
+local function hasSubtitles(timeline)
+    for index = 1, timeline:GetTrackCount("subtitle") do
+        if #(timeline:GetItemListInTrack("subtitle", index) or {}) > 0 then return true end
+    end
+    return false
+end
+
 -- The same as Timeline > Create Subtitles from Audio. Only for a timeline that has none.
 function jobs.subtitle(job)
-    local _, project, timeline = open()
+    local resolve, project, timeline = open()
     if timeline:GetUniqueId() ~= job.timeline then stop("changed") end
-    for index = 1, timeline:GetTrackCount("subtitle") do
-        if #(timeline:GetItemListInTrack("subtitle", index) or {}) > 0 then return { made = false } end
-    end
-    if not timeline:CreateSubtitlesFromAudio() or not finished(project, "GetCreateSubtitlesFromAudioStatus") then stop("speech") end
+    if hasSubtitles(timeline) then return { made = false } end
+    -- Resolve refuses this on the Fusion and Deliver pages.
+    local page = resolve:GetCurrentPage()
+    if page ~= "edit" then resolve:OpenPage("edit") end
+    local fine = timeline:CreateSubtitlesFromAudio() and finished(project, "GetCreateSubtitlesFromAudioStatus")
+    if page ~= "edit" then resolve:OpenPage(page) end
+    if not fine or not hasSubtitles(timeline) then stop("speech") end
     return { made = true }
 end
 

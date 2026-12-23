@@ -89,11 +89,11 @@ local function newWorld(options)
         return new
     end
     function timeline:DeleteClips(items) world.deleted = #items end
-    function timeline:CreateSubtitlesFromAudio() world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
+    function timeline:CreateSubtitlesFromAudio() assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
     function timeline:GetItemListInTrack() return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
     local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }
-    local project = { GetCurrentTimeline = function() return timeline end, GetCreateSubtitlesFromAudioStatus = function() return table.remove(steps, 1) end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
+    local project = { GetCurrentTimeline = function() return timeline end, GetCreateSubtitlesFromAudioStatus = function() return not options.stuck and table.remove(steps, 1) or nil end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
     _G.Resolve = function()
         return { GetProjectManager = function() return { GetCurrentProject = function() return project end } end,
             GetCurrentPage = function() return world.page end, OpenPage = function(_, page) world.page = page end,
@@ -172,6 +172,9 @@ assert(world.asked)
 world = newWorld()
 has(run('{name="subtitle",timeline="t"}'), '"made":false')
 assert(not world.asked, "left the subtitles alone")
+world = newWorld({ blank = true, stuck = true })
+has(run('{name="subtitle",timeline="t"}'), '"problem":"speech"')
+assert(world.page == "deliver", "went back to the page it started on")
 newWorld({ blank = true, silent = true })
 has(run('{name="subtitle",timeline="t"}'), '"problem":"speech"')
 has(run('{name="subtitle",timeline="other"}'), '"problem":"changed"')
