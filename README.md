@@ -1,6 +1,6 @@
 # QuickCaptions
 
-Turns a subtitle track in DaVinci Resolve into styled, animated captions. Each caption is a normal Text+ clip on its own video track, so you can still edit any of them by hand.
+Turns the speech or subtitles on a DaVinci Resolve timeline into styled, animated captions. Each caption is a normal Text+ clip on its own video track, so you can still edit any of them by hand.
 
 ![The QuickCaptions window](docs/window.png)
 
