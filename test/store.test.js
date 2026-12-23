@@ -25,5 +25,5 @@ test('refuses a look with code in it', () => {
         '(function() while true do end end)()', 'os.time()', 'os.time {}', 'dofile "x.lua"', "dofile 'x.lua'", 'dofile [[x.lua]]', 'dofile [=[x.lua]=]',
         'loadstring "x()" {}', 'loadstring {} {}', 'x"a""b"', '1 --[[ " ]] + f() --[[ " ]]', '1 -- "\n, f "x" --"', 'a:b {}', '#x', 'ordered(f())',
     ]) assert.ok(!isOnlyValues(inside(bad)), bad);
-    for (const bad of ['', '{} f()', 'f {}', '{} {}', '{ x = "unfinished }', '{\0}']) assert.ok(!isOnlyValues(bad), bad);
+    for (const bad of ['', '{} f()', 'f {}', '{} {}', '{ x = "unfinished }', '{ a = { } } ; while true do end ; local x = { }', '{ } while true do end', '{ a = { }', '{ } }', '{\0}']) assert.ok(!isOnlyValues(bad), bad);
 });

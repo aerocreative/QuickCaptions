@@ -48,7 +48,11 @@ function describe(setting) {
 function isOnlyValues(setting) {
     if (setting.includes('\0')) return false;
     const bones = setting.replace(/"(?:[^"\\\n]|\\.)*"/g, '\0').replace(/\bordered\(\)/g, '');
-    return /^\s*\{[\w\s{}\[\],;=.+\0-]*\}\s*$/.test(bones)
+    // Taking away the innermost { } over and over leaves nothing when the file is one table with nothing after it.
+    let rest = bones;
+    for (let before; before !== rest;) [before, rest] = [rest, rest.replace(/\{[^{}]*\}/g, '')];
+    return bones.trim() !== '' && rest.trim() === ''
+        && /^[\w\s{}\[\],;=.+\0-]*$/.test(bones)
         && !/--|\[\s*[[=]/.test(bones) // comments and long quotes, which could hide the rest from this check
         && !/[\w\]}\0]\s*\0|[\]}\0]\s*\{|[a-z_]\w*\s*\./i.test(bones); // name "text", {} {} and name.name
 }
