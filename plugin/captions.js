@@ -21,7 +21,8 @@ const CASES = {
 };
 
 const graphemes = new Intl.Segmenter();
-const lengthOf = (text) => [...graphemes.segment(text)].length;
+// Splitting is slow, and plain English letters are always one character each.
+const lengthOf = (text) => (/^[ -~\n]*$/.test(text) ? text.length : [...graphemes.segment(text)].length);
 
 function cleanWords(text, { removed, letterCase }) {
     for (const { name, pattern } of PUNCTUATION) {
@@ -55,9 +56,10 @@ function wrap(words, limit) {
 
 const bare = (word) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
+const middle = ({ from, to }) => (from + to) / 2;
+
 // When each word starts. Heard times count only when Resolve heard about the same words.
-function timeWords(words, subtitle, heard) {
-    const inside = heard.filter(({ from, to }) => (from + to) / 2 >= subtitle.from && (from + to) / 2 < subtitle.to);
+function timeWords(words, subtitle, inside) {
     const same = words.filter((word, i) => inside[i] && bare(word) === bare(inside[i].text)).length;
     if (inside.length === words.length && same * 2 >= words.length) return { starts: inside.map(({ from }) => from), estimated: false };
 
@@ -86,12 +88,18 @@ function closeGaps(captions, gaps, maxFill) {
 // subtitles: [{ text, from, to }], range: { from, to } or null, heard: [{ text, from, to }]
 function makeCaptions({ subtitles, range = null, heard = [] }, settings) {
     const captions = [];
-    for (const subtitle of subtitles) {
+    // Both in order, so finding a subtitle's words doesn't go through all of them each time.
+    const spoken = heard.map((word, order) => ({ ...word, order })).sort((a, b) => middle(a) - middle(b));
+    let first = 0;
+    for (const subtitle of subtitles.toSorted((a, b) => a.from - b.from)) {
+        while (first < spoken.length && middle(spoken[first]) < subtitle.from) first++;
+        let after = first;
+        while (after < spoken.length && middle(spoken[after]) < subtitle.to) after++;
         const from = Math.max(subtitle.from, range?.from ?? -Infinity);
         const to = Math.min(subtitle.to, range?.to ?? Infinity);
         const words = cleanWords(subtitle.text, settings);
         if (to <= from || !words.length) continue;
-        captions.push({ from, to, lines: wrap(words, settings.limit), ...timeWords(words, subtitle, heard) });
+        captions.push({ from, to, lines: wrap(words, settings.limit), ...timeWords(words, subtitle, spoken.slice(first, after).sort((a, b) => a.order - b.order)) });
     }
     const placed = closeGaps(captions, settings.gaps, settings.maxFill);
     for (const caption of placed) {

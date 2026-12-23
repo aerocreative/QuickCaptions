@@ -77,3 +77,9 @@ test('every word starts inside its caption, in order', () => {
     const [caption] = make([{ text: 'a b c', from: 0, to: 20 }], {}, { heard, range: { from: 5, to: 13 } });
     assert.deepEqual(caption.starts, [5, 12, 12]);
 });
+
+test('finds the words of subtitles that overlap or come out of order', () => {
+    const heard = ['a', 'b', 'c', 'd'].map((text, i) => ({ text, from: i * 10 + 1, to: i * 10 + 9 }));
+    const captions = make([{ text: 'c d', from: 20, to: 40 }, { text: 'a b c', from: 0, to: 30 }], {}, { heard });
+    assert.deepEqual(captions.map(({ starts, estimated }) => [starts, estimated]), [[[1, 11, 19], false], [[21, 31], false]]);
+});

@@ -67,9 +67,18 @@ const needsSubtitles = () => Boolean(timeline?.tracks) && !timeline.tracks.some(
 const heardKey = () => JSON.stringify([timeline.id, track().subtitles]);
 const heardWords = () => (heard && track() && heard.of === heardKey() ? heard.words : null);
 
+// Kept until something they depend on changes, because one redraw asks for them several times.
+let made = {};
+
 function captionsNow() {
     if (!track()) return [];
-    return makeCaptions({ subtitles: track().subtitles, range: timeline.range, heard: heardWords() ?? [] }, settings);
+    const { limit, removed, letterCase, gaps, maxFill } = settings;
+    const key = JSON.stringify([settings.track, limit, removed, letterCase, gaps, maxFill]);
+    if (made.key !== key || made.timeline !== timeline || made.heard !== heard) {
+        const captions = makeCaptions({ subtitles: track().subtitles, range: timeline.range, heard: heardWords() ?? [] }, settings);
+        made = { key, timeline, heard, captions };
+    }
+    return made.captions;
 }
 
 const plainText = (caption) => caption.lines.map((line) => line.join(' ')).join('\n');
@@ -392,22 +401,33 @@ async function makeSubtitles() {
 
 async function generate() {
     let finished = '';
-    const listens = 'Listening for when each word is said. This can take a minute.';
-    const fresh = needsSubtitles();
-    await work(fresh ? 'Resolve is making subtitles from the audio. This can take a few minutes.' : settings.highlight && !heardWords() ? listens : 'Making captions', async () => {
+    const result = await work('Reading the timeline', async () => {
+        // Coming straight from an edit in Resolve, the click arrives before the window has read that edit.
+        const now = await quick.read();
+        const same = now.id === timeline.id;
+        if (JSON.stringify(now) !== readBefore) show(now);
+        if (now.problem) return now;
+        if (!same) return { problem: 'changed' };
+
+        const fresh = needsSubtitles();
         if (fresh) {
+            say('Resolve is making subtitles from the audio. This can take a few minutes.');
             finished = await makeSubtitles();
             if (finished) return;
-            say(settings.highlight ? listens : 'Making captions');
+        }
+        if (!captionsNow().length) {
+            finished = normalStatus();
+            return;
         }
         if (settings.highlight && !heardWords()) {
+            say('Listening for when each word is said. This can take a minute.');
             const of = heardKey();
             quick.onProgress((percent) => say(`Listening for when each word is said, ${Math.round(percent)}% done`));
             const answer = await quick.listen();
             // Without a transcript the timing is estimated, so this never stops the captions.
             heard = { of, words: answer.words ?? [] };
-            say('Making captions');
         }
+        say('Making captions');
         const captions = captionsNow();
         quick.onProgress((made) => say(`Made ${made} of ${captions.length} captions`));
         const { kind, name } = lookFrom(settings.look);
@@ -419,12 +439,13 @@ async function generate() {
             color: settings.highlight ? hexToRgb(settings.highlightColor) : undefined,
             captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption.to - caption.from, timeline.rate) })),
         });
-        finished = answer.problem ? problemText(answer)
-            : answer.missingFont ? `Done, but this computer doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
+        if (answer.problem) return answer;
+        finished = answer.missingFont ? `Done, but this computer doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
             : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.${fresh ? ' If a word is wrong, fix it in the subtitle track and generate again.' : ''}`;
         templateLooks = (await quick.load()).templates;
-        return answer;
     });
+    if (result?.problem) finished = problemText(result);
+    say(finished);
     readBefore = '';
     await read();
     say(finished);
