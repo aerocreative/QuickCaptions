@@ -79,7 +79,7 @@ function answerWindow(store) {
 
 function openWindow() {
     const window = new BrowserWindow({
-        width: 840, height: 680, minWidth: 400, minHeight: 400, useContentSize: true,
+        width: 840, height: 720, minWidth: 400, minHeight: 400, useContentSize: true,
         title: 'QuickCaptions', backgroundColor: '#1b1b1f',
         // A normal window disappears behind Resolve as soon as someone clicks the timeline.
         alwaysOnTop: true,

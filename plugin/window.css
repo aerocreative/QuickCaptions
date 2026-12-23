@@ -101,13 +101,14 @@ optgroup option { color: var(--text); }
 summary { min-height: 24px; padding-left: 4px; }
 summary:hover { color: #fff; }
 details .row { margin-top: 10px; }
-#punctuation { flex: 1; display: flex; gap: 2px; }
-#punctuation label { flex: 1; height: 34px; display: grid; place-items: center; font-size: 17px; background: var(--field); }
-#punctuation label:first-child { border-radius: var(--inner) 0 0 var(--inner); }
-#punctuation label:last-child { border-radius: 0 var(--inner) var(--inner) 0; }
-#punctuation label:hover { background: #4b4b53; }
-#punctuation label:has(:checked) { background: var(--chosen); color: #1b1b1f; font-weight: 700; }
-#punctuation input, #spots input { position: absolute; opacity: 0; }
+.choices { flex: 1; display: flex; gap: 2px; }
+.choices label { flex: 1; height: 34px; display: grid; place-items: center; background: var(--field); }
+.choices label:first-child { border-radius: var(--inner) 0 0 var(--inner); }
+.choices label:last-child { border-radius: 0 var(--inner) var(--inner) 0; }
+.choices label:hover { background: #4b4b53; }
+.choices label:has(:checked) { background: var(--chosen); color: #1b1b1f; font-weight: 700; }
+#punctuation label { font-size: 17px; }
+.choices input, #spots input { position: absolute; opacity: 0; }
 
 /* The names line up with the example screen, so each sits at its real height. */
 .screen { position: relative; padding-left: 68px; }
@@ -127,10 +128,11 @@ details .row { margin-top: 10px; }
 #spots label:hover { color: var(--text); background: rgb(255 255 255 / .1); }
 #spots label:has(:checked) { color: var(--chosen); font-weight: 600; }
 #spots label:has(:checked)::after { border-color: var(--chosen); }
-.title { display: flex; align-items: baseline; }
+.title { display: flex; align-items: center; }
 #position-title { width: 68px; padding-left: 4px; }
-.title .help { padding: 0; }
-#fit { margin-left: 68px; width: 270px; min-height: 2.8em; padding: 0; }
+.notes { margin-left: 68px; width: 270px; }
+.notes .help { padding: 0; }
+#fit { min-height: 2.8em; }
 
 footer { position: sticky; bottom: var(--gap); display: flex; align-items: center; gap: 8px; box-shadow: 0 0 0 var(--gap) var(--window); }
 #work { flex: 1; padding-left: 4px; }

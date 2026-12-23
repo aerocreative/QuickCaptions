@@ -75,7 +75,7 @@
                 </div>
                 <div class="row" role="group" aria-labelledby="punctuation-title">
                     <span id="punctuation-title" class="name">Remove</span>
-                    <span id="punctuation"></span>
+                    <span id="punctuation" class="choices"></span>
                     <button id="remove-all">All</button>
                 </div>
             </details>
@@ -84,18 +84,21 @@
         <section class="panel" aria-labelledby="position-title">
             <div class="title">
                 <h2 id="position-title">Position</h2>
-                <p id="height-help" class="help"></p>
+                <div id="apps" class="choices" role="radiogroup" aria-label="App in the example"></div>
             </div>
             <div class="screen">
                 <div class="picture phone">
-                    <img src="reels.png" width="1080" height="1920" alt="Example Reels screen with its buttons and post text">
+                    <img id="screen" width="1080" height="1920" alt="">
                     <!-- The ends leave room for half the handle, so its marks are always at the middle of the captions. -->
                     <input type="range" id="height" min="0.025" max="0.975" step="0.005" aria-label="Height of the captions">
                     <span id="caption"></span>
                 </div>
                 <div id="spots" role="radiogroup" aria-labelledby="position-title"></div>
             </div>
-            <p id="fit" class="help" role="status"></p>
+            <div class="notes">
+                <p id="height-help" class="help"></p>
+                <p id="fit" class="help" role="status"></p>
+            </div>
         </section>
     </main>
 

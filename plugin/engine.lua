@@ -106,6 +106,35 @@ local function templatesIn(project)
     return templates
 end
 
+local function hasSubtitles(timeline)
+    for index = 1, timeline:GetTrackCount("subtitle") do
+        if #(timeline:GetItemListInTrack("subtitle", index) or {}) > 0 then return true end
+    end
+    return false
+end
+
+local function firstText(item)
+    local comp = item:GetFusionCompCount() > 0 and item:GetFusionCompByIndex(1)
+    return comp and comp:GetToolList(false, "TextPlus")[1], comp
+end
+
+-- The captions that are showing on tracks QuickCaptions made. It leaves a mark inside each caption, and anything
+-- without that mark is the user's own, wherever it is and whatever it's called.
+local function captionTracks(timeline)
+    local found = {}
+    for index = 1, timeline:GetTrackCount("video") do
+        if timeline:GetTrackName("video", index) == TRACK_NAME and timeline:GetIsTrackEnabled("video", index) then
+            local items, ours = timeline:GetItemListInTrack("video", index) or {}, {}
+            for _, item in ipairs(items) do
+                local text, comp = firstText(item)
+                if text and comp:GetData(TRACK_NAME) and item:GetClipEnabled() then ours[#ours + 1] = item end
+            end
+            found[#found + 1] = { index = index, count = #items, ours = ours }
+        end
+    end
+    return found
+end
+
 local jobs = {}
 
 function jobs.read()
@@ -118,6 +147,16 @@ function jobs.read()
             subtitles[i] = { text = item:GetName(), from = item:GetStart(), to = item:GetEnd() }
         end
         tracks[index] = { name = timeline:GetTrackName("subtitle", index), on = timeline:GetIsTrackEnabled("subtitle", index), subtitles = { list = subtitles } }
+    end
+    if not hasSubtitles(timeline) then
+        -- Captions that are here already can be made again without the subtitles they came from.
+        local captions = {}
+        for _, track in ipairs(captionTracks(timeline)) do
+            for _, item in ipairs(track.ours) do
+                captions[#captions + 1] = { text = firstText(item):GetInput("StyledText"), from = item:GetStart(), to = item:GetEnd() }
+            end
+        end
+        if #captions > 0 then tracks = { { name = TRACK_NAME, on = true, made = true, subtitles = { list = captions } } } end
     end
     for i, clip in ipairs(templatesIn(project)) do templates[i] = clip:GetName() end
 
@@ -157,13 +196,6 @@ local function finished(project, statusName)
         shown = percent
         bmd.wait(0.5)
     end
-end
-
-local function hasSubtitles(timeline)
-    for index = 1, timeline:GetTrackCount("subtitle") do
-        if #(timeline:GetItemListInTrack("subtitle", index) or {}) > 0 then return true end
-    end
-    return false
 end
 
 -- The same as Timeline > Create Subtitles from Audio. Only for a timeline that has none.
@@ -227,11 +259,6 @@ local function lookIn(settings)
     end
 end
 
-local function firstText(item)
-    local comp = item:GetFusionCompCount() > 0 and item:GetFusionCompByIndex(1)
-    return comp and comp:GetToolList(false, "TextPlus")[1], comp
-end
-
 -- Templates can carry a banner in the Inspector: pictures in labels, buttons that open web pages, and the lines
 -- between them. Everything else in there stays, because the template's other nodes read it.
 local function isBanner(control)
@@ -284,12 +311,27 @@ local function wear(text, look)
     text.UseFrameFormatSettings = 1
 end
 
+-- The size and place of the text as you see it, with the clip's own zoom and position counted in.
+-- shortcut: goes by the middle of the text, so text lined up by its top or side is a little off. Use its box if that comes up.
+local function addPlace(look, item, text, timeline)
+    local last = item:GetDuration() - 1 -- an animation has settled by then
+    local center = text:GetInput("Center", last)
+    local place = {}
+    for i, axis in ipairs({ { "ZoomX", "Pan", "Width" }, { "ZoomY", "Tilt", "Height" } }) do
+        local zoom, shift = item:GetProperty(axis[1]) or 1, item:GetProperty(axis[2]) or 0
+        place[i] = 0.5 + (center[i] - 0.5) * zoom + shift / timeline:GetSetting("timelineResolution" .. axis[3])
+    end
+    look.Center = { __ctor = "Input", Value = place }
+    look.Size = { __ctor = "Input", Value = text:GetInput("Size", last) * (item:GetProperty("ZoomX") or 1) }
+end
+
 function jobs.save(job)
     local _, _, timeline = open()
     local item = timeline:GetCurrentVideoItem()
     local text = item and firstText(item)
     if not text then stop("park") end
     local look = lookIn(text:SaveSettings())
+    if look then addPlace(look, item, text, timeline) end
     if not look or not bmd.writefile(job.file, settingsFor("Look", look)) then stop("write") end
     return { saved = true }
 end
@@ -334,7 +376,7 @@ local function move(comp, text, motion, job)
             -- A template that already animates its size keeps doing so inside this.
             local transform = comp:AddTool("Transform", 3, 1)
             insertAfter(text.Output, transform, "Input")
-            transform.Pivot = { 0.5, job.height }
+            transform.Pivot = { job.across, job.height }
             animate(comp, transform, "Size", motion.scale)
         else
             animate(comp, text, "Size", scaled(motion.scale, text:GetInput("Size")))
@@ -425,12 +467,13 @@ local function style(item, caption, job, look)
     comp:Lock()
     if look then wear(text, look) end
     text.StyledText = caption.text
-    text.Center = { 0.5, job.height }
+    text.Center = { job.across, job.height }
     text.VerticalJustificationNew, text.HorizontalJustificationNew = CENTERED, CENTERED
     text.VerticalTopCenterBottom, text.HorizontalLeftCenterRight = 0, 0
     local motion = caption.motion or {}
     move(comp, text, motion, job)
     if job.color then highlight(comp, text, caption, motion, job.color) end
+    comp:SetData(TRACK_NAME, true)
     comp:Unlock()
     return text:GetInput("Font")
 end
@@ -486,6 +529,7 @@ function jobs.generate(job)
     local clock = clockOf(timeline)
     local playhead = toFrame(timeline:GetCurrentTimecode(), clock)
     local marks = timeline:GetMarkInOut() or {}
+    local older = captionTracks(timeline)
     local before = timeline:GetTrackCount("video")
     local made = {}
 
@@ -542,10 +586,19 @@ function jobs.generate(job)
         error(problem, 0)
     end
 
-    -- The new captions replace what was showing, but nothing older is changed or deleted.
-    timeline:SetTrackEnable("subtitle", job.track, false)
-    for index = 1, before do
-        if timeline:GetTrackName("video", index) == TRACK_NAME then timeline:SetTrackEnable("video", index, false) end
+    -- The new captions replace the ones that were showing. Those are only switched off, never changed or deleted.
+    if job.track then timeline:SetTrackEnable("subtitle", job.track, false) end
+    for _, track in ipairs(older) do
+        local replaced = {}
+        for _, item in ipairs(track.ours) do
+            if not job.range or item:GetStart() < job.range.to and item:GetEnd() > job.range.from then replaced[#replaced + 1] = item end
+        end
+        if #replaced == track.count then
+            timeline:SetTrackEnable("video", track.index, false)
+        else
+            -- Something of the user's own is on that track too, or captions outside In and Out, so it stays on.
+            for _, item in ipairs(replaced) do item:SetClipEnabled(false) end
+        end
     end
     putBack()
     return { made = #made, missingFont = not hasFont(resolve, font) and font or nil }

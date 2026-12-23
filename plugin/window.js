@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const SPOTS = { Top: 0.78, Upper: 0.64, Middle: 0.5, Lower: 0.36 }; // heights from the bottom of the frame
 // A preset keeps the name of a spot, or a height of its own.
 const heightOf = (spot) => SPOTS[spot] ?? spot;
+const spotAt = (height) => Object.keys(SPOTS).find((name) => Math.abs(SPOTS[name] - height) < 0.001) ?? height;
+const acrossOf = (style) => style?.place?.across ?? 0.5;
 const PLAIN = {
     font: 'Open Sans', weight: 600, italic: false, size: 0.09, lineSpacing: 1,
     fill: 'rgb(255 255 255 / 1)', outline: null, box: null, shadow: null,
@@ -12,13 +14,20 @@ const SAMPLE = 'Your caption here';
 const EXAMPLE = 'This is where your captions will sit on the screen';
 const PREVIEW = { fps: 25, length: 50, pause: 10 };
 
-// What the Reels screen covers, in its own 1080 x 1920 pixels.
+// What each app covers, in the pixels of its 1080 x 1920 picture.
 const SCREEN = { width: 1080, height: 1920 };
-const COVERED = [
-    { name: 'the Reels title', left: 0, right: 1080, top: 0, bottom: 200 },
-    { name: 'the like and share buttons', left: 935, right: 1080, top: 1150, bottom: 1920 },
-    { name: 'the post text', left: 0, right: 935, top: 1550, bottom: 1920 },
-];
+const covers = (name, left, top, right = SCREEN.width, bottom = SCREEN.height) => ({ name, left, top, right, bottom });
+const APPS = {
+    Reels: { picture: 'reels.png', covered: [
+        covers('the Reels title', 0, 0, 1080, 200), covers('the like and share buttons', 935, 1150), covers('the post text', 0, 1550, 935),
+    ] },
+    TikTok: { picture: 'tiktok.png', covered: [
+        covers('the tabs at the top', 0, 0, 1080, 170), covers('the like and share buttons', 910, 860), covers('the post text', 0, 1565, 910),
+    ] },
+    Shorts: { picture: 'shorts.png', covered: [
+        covers('the search button', 835, 0, 1080, 190), covers('the like and share buttons', 920, 955), covers('the post text', 0, 1575, 920),
+    ] },
+};
 
 const PROBLEMS = {
     connect: 'QuickCaptions can\'t reach Resolve. In Resolve, open Preferences > System > General and set "External scripting using" to Local.',
@@ -30,7 +39,7 @@ const PROBLEMS = {
     textless: 'That template has no Text+ in it, so there\'s nowhere to put the words.',
     look: 'That look can\'t be read. Save it again from a Text+ clip.',
     park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
-    changed: 'Another timeline is open now. Check the settings and press Generate captions again.',
+    changed: 'Another timeline is open now. Check the settings and try again.',
     write: 'Resolve couldn\'t save that look.',
     speech: 'Resolve didn\'t find any words to make subtitles from. Check that this timeline has a clip with someone talking and that its audio is switched on.',
 };
@@ -63,8 +72,14 @@ function lookFrom(value) {
     return { kind, name, style: (kind === 'look' ? looks[name] : templateLooks[name] ?? KNOWN_TEMPLATES[name]) ?? null };
 }
 
+// Choosing a look also puts the captions where they were when it was saved. They can still be moved after.
+function withPlace(look) {
+    const place = lookFrom(look).style?.place;
+    return place ? { look, spot: spotAt(Math.min(0.975, Math.max(0.025, place.height))) } : { look };
+}
+
 const track = () => (timeline?.problem ? null : timeline?.tracks[settings.track] ?? null);
-// Then Generate has Resolve make them first.
+// Then Generate has Resolve make subtitles first.
 const needsSubtitles = () => Boolean(timeline?.tracks) && !timeline.tracks.some(({ subtitles }) => subtitles.length);
 const heardKey = () => JSON.stringify([timeline.id, track().subtitles]);
 const heardWords = () => (heard && track() && heard.of === heardKey() ? heard.words : null);
@@ -227,6 +242,7 @@ function drawScreen() {
     const phone = $('caption').parentElement.getBoundingClientRect();
     dress($('caption'), style ?? PLAIN, phone.width);
     $('caption').style.top = `${100 * (1 - heightOf(settings.spot))}%`;
+    $('caption').style.left = `${100 * acrossOf(style)}%`;
 
     const scale = SCREEN.width / phone.width;
     const box = $('caption').querySelector('.front .lines').getBoundingClientRect();
@@ -234,11 +250,11 @@ function drawScreen() {
         left: (box.left - phone.left) * scale, right: (box.right - phone.left) * scale,
         top: (box.top - phone.top) * scale, bottom: (box.bottom - phone.top) * scale,
     };
-    const hit = COVERED.find((part) => area.left < part.right && area.right > part.left && area.top < part.bottom && area.bottom > part.top);
+    const hit = APPS[settings.app].covered.find((part) => area.left < part.right && area.right > part.left && area.top < part.bottom && area.bottom > part.top);
     $('fit').textContent = area.left < 0 || area.right > SCREEN.width ? 'This runs off the sides of the screen. Try fewer characters per line.'
         : hit ? `This runs into ${hit.name}. Try fewer characters per line or another height.`
         : kind === 'template' && !style ? `The window can show ${name} properly after you've made captions with it once.`
-        : longest ? 'This is the longest caption in your timeline.'
+        : longest ? 'Largest caption in timeline is shown above.'
         : 'This is example text.';
 }
 
@@ -266,9 +282,9 @@ function fillTracks() {
     if (tracks.length) $('track').value = settings.track;
 }
 
-// A preset is every setting but the subtitle track, which belongs to the timeline.
+// A preset is every setting but the subtitle track, which belongs to the timeline, and the app in the example.
 function setup(from = settings) {
-    return Object.fromEntries(Object.keys(defaults).filter((key) => key !== 'track').map((key) => [key, from[key] ?? defaults[key]]));
+    return Object.fromEntries(Object.keys(defaults).filter((key) => key !== 'track' && key !== 'app').map((key) => [key, from[key] ?? defaults[key]]));
 }
 
 const fingerprint = (from) => JSON.stringify({ ...setup(from), removed: [...setup(from).removed].sort(), highlightColor: setup(from).highlightColor.toLowerCase() });
@@ -278,7 +294,7 @@ function fillPresets() {
     const names = Object.keys(presets).sort((a, b) => a.localeCompare(b));
     const current = currentPreset();
     const list = names.map((name) => option(name));
-    if (current === undefined) list.unshift(Object.assign(option('', names.length ? 'Choose one' : 'None yet'), { hidden: names.length > 0 }));
+    if (current === undefined) list.unshift(Object.assign(option('', names.length ? 'Choose one' : 'None'), { hidden: names.length > 0 }));
     $('preset').replaceChildren(...list);
     $('preset').value = current ?? '';
     $('preset').disabled = !names.length;
@@ -290,7 +306,7 @@ function fillPresets() {
 function timingNote() {
     if (!settings.highlight || !track()?.subtitles.length) return '';
     const words = heardWords();
-    if (!words) return 'When you generate, Resolve listens for the timing of each word.';
+    if (!words) return 'Resolve listens for the timing of each word first.';
     if (!words.length) return 'Resolve couldn\'t make out the words, so their timing is estimated.';
     const captions = captionsNow();
     const estimated = captions.filter((caption) => caption.estimated).length;
@@ -302,11 +318,10 @@ const count = (number) => `${number} ${number === 1 ? 'caption' : 'captions'}`;
 function normalStatus() {
     if (!timeline) return 'Reading the timeline';
     if (timeline.problem) return problemText(timeline);
-    if (needsSubtitles()) return 'This timeline has no subtitles yet. When you generate, Resolve makes them from the audio first.';
+    if (needsSubtitles()) return 'Timeline is currently empty. Generation uses Resolve\'s built in caption service.';
     if (!track().subtitles.length) return 'This subtitle track is empty.';
-    const captions = captionsNow();
-    if (!captions.length && timeline.range) return 'There are no subtitles between In and Out.';
-    return `${count(captions.length)} from ${timeline.name}${timeline.range ? ', between In and Out' : ''}`;
+    if (!captionsNow().length && timeline.range) return 'There are no captions between In and Out.';
+    return `Captions are already present. This will apply animations to ${timeline.range ? 'the ones between In and Out' : 'these captions'}.`;
 }
 
 const say = (text) => { $('status').textContent = text; };
@@ -339,8 +354,12 @@ function draw() {
     $('height').value = heightOf(settings.spot);
     $('height').classList.toggle('custom', custom);
     $('height').ariaValueText = `${percent} from the bottom`;
-    $('height-help').textContent = custom ? `Custom, ${percent} from the bottom` : 'Or drag the caption to any height.';
+    $('height-help').textContent = custom ? `Custom, ${percent} from the bottom` : 'Drag the caption to put it at any height.';
     $('retry').hidden = !timeline?.problem;
+    for (const app of $('apps').querySelectorAll('input')) app.checked = app.value === settings.app;
+    $('screen').src = APPS[settings.app].picture;
+    $('screen').alt = `Example ${settings.app} screen with its buttons and post text`;
+    if (!busy) $('generate').textContent = needsSubtitles() || !track() ? 'Generate captions' : 'Apply animations';
     $('generate').disabled = busy || !(needsSubtitles() || captionsNow().length);
     drawScreen();
 }
@@ -458,18 +477,20 @@ async function generate() {
             say(`Made ${made} of ${captions.length} captions`);
             progress(made / captions.length);
         });
-        const { kind, name } = lookFrom(settings.look);
+        const { kind, name, style } = lookFrom(settings.look);
         const answer = await quick.generate({
             timeline: timeline.id,
-            track: settings.track + 1,
+            track: track().made ? undefined : settings.track + 1,
+            range: timeline.range,
             [kind || 'plain']: kind ? name : true,
             height: heightOf(settings.spot),
+            across: acrossOf(style),
             color: settings.highlight ? hexToRgb(settings.highlightColor) : undefined,
             captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption.to - caption.from, timeline.rate) })),
         });
         if (answer.problem) return answer;
         finished = answer.missingFont ? `Done, but this computer doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
-            : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.${fresh ? ' If a word is wrong, fix it in the subtitle track and generate again.' : ''}`;
+            : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.${fresh ? ' If a word is wrong, fix it in the subtitle track and apply animations again.' : ''}`;
         templateLooks = (await quick.load()).templates;
     });
     if (result?.problem) finished = problemText(result);
@@ -527,7 +548,7 @@ async function saveLook() {
     const answer = await work('Saving the look', () => quick.saveLook(name));
     if (answer.problem) return say(problemText(answer));
     ({ looks } = await quick.load());
-    change({ look: `look:${answer.name}` });
+    change(withPlace(`look:${answer.name}`));
     redraw();
     say(`Saved ${answer.name}`);
 }
@@ -540,6 +561,7 @@ function build() {
     $('punctuation').replaceChildren(...PUNCTUATION.map(({ name, sign }) => element('label', { title: name }, [
         element('input', { type: 'checkbox', value: name, ariaLabel: name }), sign,
     ])));
+    $('apps').replaceChildren(...Object.keys(APPS).map((name) => element('label', {}, [element('input', { type: 'radio', name: 'app', value: name }), name])));
     $('spots').replaceChildren(...Object.entries(SPOTS).map(([name, height]) => {
         const label = element('label', {}, [element('input', { type: 'radio', name: 'spot', value: name }), name]);
         label.style.top = `${100 * (1 - height)}%`;
@@ -551,7 +573,7 @@ function listen() {
     previewWhileOpen($('look'), (value) => { showLook(value); }, settle);
     previewWhileOpen($('animation'), (name) => { setAnimation(name); play({ loop: true }); }, settle);
     const chosen = (changes) => { change(changes); settle(); play(); };
-    $('look').addEventListener('change', () => chosen({ look: $('look').value }));
+    $('look').addEventListener('change', () => chosen(withPlace($('look').value)));
     $('animation').addEventListener('change', () => chosen({ animation: $('animation').value }));
     $('preview').addEventListener('click', () => play({ asked: true }));
 
@@ -562,11 +584,9 @@ function listen() {
     $('case').addEventListener('change', () => change({ letterCase: $('case').value }));
     $('gaps').addEventListener('change', () => change({ gaps: $('gaps').value }));
     $('max-fill').addEventListener('change', () => change({ maxFill: Math.min(9999, Math.max(1, Math.round(Number($('max-fill').value)) || defaults.maxFill)) }));
+    $('apps').addEventListener('change', ({ target }) => change({ app: target.value }));
     $('spots').addEventListener('change', ({ target }) => change({ spot: target.value }));
-    $('height').addEventListener('input', () => {
-        const height = Number($('height').value);
-        change({ spot: Object.keys(SPOTS).find((name) => SPOTS[name] === height) ?? height });
-    });
+    $('height').addEventListener('input', () => change({ spot: spotAt(Number($('height').value)) }));
     $('punctuation').addEventListener('change', () => {
         change({ removed: [...$('punctuation').querySelectorAll(':checked')].map((box) => box.value) });
     });

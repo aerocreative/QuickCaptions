@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULTS = {
-    look: '', animation: 'Pop Up V01', highlight: false, highlightColor: '#FFD60A', limit: 18, spot: 'Lower',
+    look: '', animation: 'Pop Up V01', highlight: false, highlightColor: '#FFD60A', limit: 18, spot: 'Lower', app: 'Reels',
     letterCase: '', removed: [], gaps: 'all', maxFill: 10, track: 0,
 };
 
@@ -24,6 +24,7 @@ function describe(setting) {
     });
     const css = ({ rgb, alpha }) => `rgb(${rgb.join(' ')} / ${alpha})`;
     const [, x = 0.05, y = -0.05] = setting.match(/\bOffset3 = Input \{\s*Value = \{\s*(-?[\d.e-]+),\s*(-?[\d.e-]+)/) ?? [];
+    const [, across, height] = setting.match(/\bCenter = Input \{\s*Value = \{\s*(-?[\d.e-]+),\s*(-?[\d.e-]+)/) ?? [];
     const second = read('Enabled2', 0) ? color(2, [1, 0, 0]) : null;
     const boxed = read('ElementShape2', 1) >= 2;
     const face = read('Style', 'Semibold');
@@ -32,6 +33,8 @@ function describe(setting) {
         weight: WEIGHTS.find(([name]) => name.test(face))?.[1] ?? 400,
         italic: /italic|oblique/i.test(face),
         size: read('Size', 0.09),
+        // Where the text was when the look was saved. Looks saved before that was kept have none.
+        place: height ? { across: Number(across), height: Number(height) } : null,
         lineSpacing: read('LineSpacing', 1),
         fill: css(color(1, [1, 1, 1])),
         outline: second && !boxed ? { color: css(second), thickness: read('Thickness2', 0.02) } : null,

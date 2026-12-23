@@ -10,7 +10,7 @@ You need DaVinci Resolve Studio 21.1 or later on Windows or a Mac. The free vers
 
 ### Windows
 
-1. Download `QuickCaptions-Setup.exe` from the [latest release](https://github.com/aerocreative/DavinciQuickCaptions/releases/latest).
+1. Download `QuickCaptions-Setup.exe` from the [latest release](https://github.com/aerocreative/QuickCaptions/releases/latest).
 2. Run it. You don't need admin rights.
 3. In Resolve, open **Preferences > System > General** and set **External scripting using** to **Local**.
 4. Restart Resolve.
@@ -21,7 +21,7 @@ Windows will probably say "Windows protected your PC", because the installer isn
 
 You need Resolve from the Blackmagic Design website, not from the App Store.
 
-1. Download `QuickCaptions.pkg` from the [latest release](https://github.com/aerocreative/DavinciQuickCaptions/releases/latest).
+1. Download `QuickCaptions.pkg` from the [latest release](https://github.com/aerocreative/QuickCaptions/releases/latest).
 2. Open it. macOS says it can't check the file, because the installer isn't signed. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down to the message about QuickCaptions and click **Open Anyway**.
 4. Go through the installer. It asks for your Mac password, because Resolve keeps its plugins in a shared folder.
@@ -35,11 +35,15 @@ To check the file first, open Terminal and type `shasum -a 256 ~/Downloads/Quick
 1. Open your timeline.
 2. Go to **Workspace > Workflow Integrations > QuickCaptions**.
 3. Pick a look, an animation, a position and how many characters fit on a line. For a height of your own, drag the caption on the example screen, or click where you want it.
-4. Click **Generate captions**. If the timeline has no subtitles yet, Resolve makes them from the audio first, which can take a few minutes. Once it says it's making captions, you can close the window and it finishes on its own.
+4. Click the yellow button. It says **Generate captions** when the timeline has none, and Resolve then makes subtitles from the audio first, which can take a few minutes. It says **Apply animations** when captions are already there. Once it says it's making captions, you can close the window and it finishes on its own.
 
-If a word is wrong, fix it in the subtitle track and generate again. QuickCaptions uses the subtitles that are there and never changes them. You can also make them yourself first, with **Timeline > Create Subtitles from Audio**.
+The buttons above the example screen switch between Reels, TikTok and Shorts, so you can check that nothing covers your captions. They only change the example.
 
-The captions go on a new video track called QuickCaptions, and the subtitle track is switched off so you don't see both. If you change your mind, change the settings and generate again. You get another track, and the older one is switched off but never changed or deleted.
+If a word is wrong, fix it in the subtitle track and apply animations again. QuickCaptions uses the subtitles that are there and never changes them. You can also make them yourself first, with **Timeline > Create Subtitles from Audio**. If you've deleted the subtitles, it goes by the captions it made before.
+
+The captions go on a new video track called QuickCaptions, and the subtitle track is switched off so you don't see both. If you change your mind, change the settings and apply animations again. You get another track, and the older captions are switched off but never changed or deleted.
+
+QuickCaptions leaves your own titles and overlays alone, even one you put on a QuickCaptions track. It marks each caption it makes, and only ever switches those off.
 
 To caption only part of the timeline, set In and Out first.
 
@@ -49,6 +53,8 @@ To caption only part of the timeline, set In and Out first.
 2. Park the playhead on it.
 3. Click **Save** next to **Font and shading** and give it a name.
 
+This keeps the font, the shading, the size and where the text sits. When you choose the look, your captions go to that place, and you can still move them after.
+
 It's now in the list in every project. Your looks are files in this folder:
 
 - Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\QuickCaptions Styles`
@@ -56,7 +62,7 @@ It's now in the list in every project. Your looks are files in this folder:
 
 Delete a file there to remove a look, or give it to someone else to put in their own folder.
 
-**Preset**, at the top of the window, saves everything in the window except the subtitle track.
+**Preset**, at the top of the window, saves everything in the window except the subtitle track and the app in the example.
 
 If you have title templates in a media pool bin called "Snap Captions", they show up in the list too. None come with QuickCaptions.
 
@@ -71,7 +77,7 @@ If you've rewritten a caption so it no longer matches what was said, its timing 
 | What you see | What to do |
 |---|---|
 | "QuickCaptions can't reach Resolve" | Set **External scripting using** to **Local** (see the install steps) |
-| Captions are blank | The font isn't on your computer. Install it, restart Resolve and generate again |
+| Captions are blank | The font isn't on your computer. Install it, restart Resolve and apply animations again |
 | "This runs into the like and share buttons" | Use fewer characters per line, or another height |
 | QuickCaptions isn't in the Workspace menu | Restart Resolve, and check that it's the Studio version |
 

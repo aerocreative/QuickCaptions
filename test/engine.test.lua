@@ -16,7 +16,7 @@ local function newText()
         SaveSettings = function() return { Tools = { Template = { __ctor = "TextPlus", Inputs = { Size = { Value = 0.1 }, StyledText = { Value = "old" }, Red1 = { SourceOp = "x", Value = 1 } } } } } end,
         -- Like Resolve, loading settings takes the size off the timeline's.
         LoadSettings = function(_, settings) tool.loaded = settings; tool.inputs.UseFrameFormatSettings = 0 end,
-        GetInput = function(_, name) return ({ Font = "Open Sans", Size = 0.1 })[name] end,
+        GetInput = function(_, name) return ({ Font = "Open Sans", Size = 0.1, StyledText = tool.inputs.StyledText, Center = { 0.4, 0.3, 0 } })[name] end,
         SetAttrs = function() end,
     }
     return setmetatable({ tool = tool, target = target, Name = "Template" }, {
@@ -34,8 +34,8 @@ local function newWorld(options)
         playhead = options.playhead or 86410, start = 86400, finish = 87000, page = "deliver", marks = { video = { ["in"] = 24, out = 200 } }, dropped = 0, inserted = 0 }
     local timeline = { GetUniqueId = function() return "t" end }
     local function item(track, from)
-        local it = { track = track, from = from, to = from + 120, text = newText() }
-        local comp = { Lock = function() end, Unlock = function() end, GetToolList = function() return { it.text } end,
+        local it = { track = track, from = from, to = from + 120, text = newText(), on = true, data = {} }
+        local comp = { GetData = function(_, name) return it.data[name] end, SetData = function(_, name, value) it.data[name] = value end, Lock = function() end, Unlock = function() end, GetToolList = function() return { it.text } end,
             AddTool = function(_, kind) local tool = newText(); it[kind] = tool; return tool end,
             BezierSpline = function() return { SetKeyFrames = function(spline, keys) spline.keys = keys end } end }
         function it:GetStart() return self.from end
@@ -52,12 +52,22 @@ local function newWorld(options)
             world.placed[#world.placed + 1] = self
             return true
         end
+        function it:GetClipEnabled() return self.on end
+        function it:SetClipEnabled(on) self.on = on end
+        function it:GetProperty(name) return ({ ZoomX = 2, ZoomY = 2, Pan = 108, Tilt = -108 })[name] end
         function it:SetClipColor(color) self.color = color end
         function it:GetFusionCompCount() return 1 end
         function it:GetFusionCompByIndex() return comp end
         return it
     end
     world.placed, world.items = {}, {}
+    -- A title that is there before QuickCaptions starts. `ours` is one it made in an earlier run.
+    function world.title(track, from, words, ours)
+        local it = item(track, from)
+        it.text.StyledText, it.data.QuickCaptions = words, ours
+        table.insert(world.video[track].items, it)
+        return it
+    end
     function timeline:GetSetting(name) return name == "timelineFrameRate" and (options.rate or 24) or 1080 end
     function timeline:GetStartFrame() return world.start end
     function timeline:GetStartTimecode() return options.starts or "01:00:00:00" end
@@ -68,7 +78,8 @@ local function newWorld(options)
     function timeline:SetTrackName(_, i, name) world.video[i].name = name end
     function timeline:GetTrackName(kind, i) return kind == "video" and world.video[i].name or "Subtitle 1" end
     function timeline:SetTrackEnable(kind, i, on) if kind == "video" then world.video[i].on = on else world.subtitleOn = on end end
-    function timeline:GetIsTrackEnabled() return true end
+    function timeline:GetIsTrackEnabled(kind, i) return kind ~= "video" or world.video[i].on end
+    function timeline:GetCurrentVideoItem() return world.video[1].items[1] end
     function timeline:GetMarkInOut() return world.marks end
     function timeline:ClearMarkInOut() world.marks = {} end
     function timeline:SetMarkInOut(a, b, kind) world.marks[kind] = { ["in"] = a, out = b } end
@@ -90,7 +101,7 @@ local function newWorld(options)
     end
     function timeline:DeleteClips(items) world.deleted = #items end
     function timeline:CreateSubtitlesFromAudio() assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
-    function timeline:GetItemListInTrack() return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
+    function timeline:GetItemListInTrack(kind, i) if kind == "video" then return world.video[i].items end return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
     local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }
     local project = { GetCurrentTimeline = function() return timeline end, GetCreateSubtitlesFromAudioStatus = function() return not options.stuck and table.remove(steps, 1) or nil end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
@@ -117,7 +128,7 @@ local function has(text, part) assert(text:find(part, 1, true), text .. "\nshoul
 
 local WORDS = "words={{from=86400,first=0,last=0.5},{from=86420,first=0.5,last=1}}"
 local function generate(more)
-    return ([[{name="generate",timeline="t",track=1,height=0.36,%s captions={{from=86400,to=86450,text="one two",%s},{from=86450,to=86700,text="three",words={}}}}]]):format(more or "", WORDS)
+    return ([[{name="generate",timeline="t",track=1,height=0.36,across=0.5,%s captions={{from=86400,to=86450,text="one two",%s},{from=86450,to=86700,text="three",words={}}}}]]):format(more or "", WORDS)
 end
 
 -- Captions land on their frames, on the new track, and everything else is as it was.
@@ -148,7 +159,7 @@ assert(world.items[2].text.tool.inputs.Size.keys[4][1] == 0.1 * 1.1)
 local function many(count)
     local list = {}
     for i = 0, count - 1 do list[#list + 1] = ("{from=%d,to=%d,text='%d',words={}}"):format(86400 + i * 20, 86420 + i * 20, i + 1) end
-    return ([[{name="generate",timeline="t",track=1,height=0.36,captions={%s}}]]):format(table.concat(list, ","))
+    return ([[{name="generate",timeline="t",track=1,height=0.36,across=0.5,captions={%s}}]]):format(table.concat(list, ","))
 end
 for _, count in ipairs({ 1, 10, 23 }) do
     world = newWorld()
@@ -171,6 +182,48 @@ has(run(generate()), '"problem":"track"')
 world = newWorld({ fonts = {} })
 has(run(generate()), '"missingFont":"Open Sans"')
 has(run((generate():gsub('"t"', '"other"'))), '"problem":"changed"')
+
+-- Older captions are switched off, and a title of the user's own never is, whatever its track is called.
+world = newWorld()
+local old, own = world.title(2, 86400, "old", true), world.title(1, 86400, "SALE")
+run(generate())
+assert(not world.video[2].on and old.on and own.on and world.video[1].on)
+assert(world.items[1].data.QuickCaptions, "marks what it makes")
+world = newWorld()
+old, own = world.title(2, 86400, "old", true), world.title(2, 86600, "SALE")
+run(generate())
+assert(world.video[2].on and not old.on and own.on, "its track also has a title that isn't ours")
+world = newWorld()
+own = world.title(2, 86600, "SALE")
+run(generate())
+assert(world.video[2].on and own.on)
+
+-- With In and Out set, the older captions outside them stay.
+world = newWorld()
+old, own = world.title(2, 86400, "inside", true), world.title(2, 86700, "outside", true)
+run(generate("range={from=86400,to=86700},"))
+assert(world.video[2].on and not old.on and own.on)
+
+-- Without subtitles it goes by its own captions that are showing, and by nothing else.
+world = newWorld({ blank = true })
+world.title(1, 86400, "SALE")
+assert(not run('{name="read"}'):find("SALE"))
+world.title(2, 86400, "mine", true)
+world.title(2, 86520, "SALE")
+world.title(2, 86640, "off", true).on = false
+answer = run('{name="read"}')
+has(answer, '"text":"mine"')
+assert(not answer:find("SALE") and not answer:find("off"))
+run((generate():gsub("track=1,", "")))
+assert(world.subtitleOn, "no subtitle track to switch off")
+
+-- A saved look keeps the size and place the text has on screen, with the clip's own zoom and position in it.
+world = newWorld()
+world.title(1, 86400, "styled")
+bmd.writefile = function(_, settings) world.saved = settings.Tools.Look.Inputs return true end
+has(run('{name="save",file="x"}'), '"saved":true')
+local place = world.saved.Center.Value
+assert(math.abs(place[1] - 0.4) < 1e-9 and math.abs(place[2] - 0) < 1e-9 and world.saved.Size.Value == 0.2)
 
 -- Reading: text that JSON has to escape, and In and Out as timeline frames.
 newWorld()

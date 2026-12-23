@@ -13,7 +13,7 @@ app.once('browser-window-created', (_, window) => window.webContents.once('did-f
     try {
         const ask = (code) => window.webContents.executeJavaScript(code);
         const until = async (code) => { while (!await ask(code)) await new Promise((wait) => setTimeout(wait, 100)); };
-        await until(`document.getElementById('status').textContent.includes('Stand-in')`);
+        await until(`document.getElementById('status').textContent.startsWith('Captions are already present')`);
         assert.equal(await ask(`document.getElementById('generate').disabled`), false);
         // Captions can go to a height of their own.
         const top = await ask(`$('height').value = 0.42; $('height').dispatchEvent(new Event('input')); $('caption').style.top + settings.spot`);
