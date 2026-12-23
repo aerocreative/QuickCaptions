@@ -6,7 +6,7 @@ This is one of the [QuickCaptions](../README.md) versions. It has its own window
 
 ![The QuickCaptions window, here in the Blender version](editors-window.png)
 
-It's tested with Premiere Pro 27.0.1 on Windows. The Mac version installs and makes captions in a test on macOS 15, but nobody has used it with Premiere on a Mac yet.
+It's tested with Premiere Pro 27.0.1 on Windows. The Intel Mac version installs and makes captions in a test without Premiere. The one for Apple chips is built the same way but hasn't been opened yet, and nobody has used either with Premiere on a Mac.
 
 ## Install
 

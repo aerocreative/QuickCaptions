@@ -6,7 +6,7 @@ This is one of the [QuickCaptions](../README.md) versions. It has its own window
 
 ![The QuickCaptions window](editors-window.png)
 
-It's tested with Blender 5.3.1 on Windows. The Mac version installs and makes captions in a test on macOS 15, but nobody has used it with Blender on a Mac yet.
+It's tested with Blender 5.3.1 on Windows. The Intel Mac version installs and makes captions in a test without Blender. The one for Apple chips is built the same way but hasn't been opened yet, and nobody has used either with Blender on a Mac.
 
 ## Install
 
