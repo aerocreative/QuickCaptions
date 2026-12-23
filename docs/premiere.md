@@ -22,8 +22,8 @@ Then add the panel to Premiere:
 
 ## Make captions
 
-1. In Premiere, open **Window > UXP Plugins > QuickCaptions** and leave that panel open.
-2. Click **Open QuickCaptions** in it.
+1. Open your sequence in Premiere.
+2. Go to **Window > UXP Plugins > QuickCaptions** and click **Open QuickCaptions**. You can also start **QuickCaptions for Premiere** like any other app. The panel itself can stay closed.
 3. Pick a look, an animation, a position and how many characters fit on a line.
 4. Click **Generate captions**.
 
@@ -43,7 +43,7 @@ Under **Captions as** you choose what lands on the timeline. You can switch when
 
 **Premiere text** makes a subtitle file and adds it to your project. Drag it to the timeline and Premiere makes a caption track that you can edit by hand. Plugins can't style or animate those, so only the words, lines and timing come from QuickCaptions. You pick a style in Premiere.
 
-The clips go on a new video track at the top. Older ones from QuickCaptions are switched off, never deleted.
+The clips go on a new video track at the top. Older ones from QuickCaptions are switched off, never deleted. Each caption is its own step in Undo, so to take them all away, delete the track instead.
 
 The video is in a folder called QuickCaptions next to your project. Keep that folder with the project.
 

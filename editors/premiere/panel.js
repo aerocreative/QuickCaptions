@@ -91,55 +91,75 @@ function change(project, label, makeActions) {
     if (!done) throw new Error(`Premiere refused: ${label}`);
 }
 
+// The bin and the file in it. The file is null when Premiere didn't take it.
 async function importFile(project, file) {
     const root = await project.getRootItem();
     const find = async () => (await root.getItems()).find((item) => item.name === NAME && item.type === ppro.Constants.ProjectItemType.BIN);
     if (!await find()) change(project, 'Add a bin for captions', () => [root.createBinAction(NAME, false)]);
     const bin = await find();
-    if (!await project.importFiles([file], true, bin)) return null;
+    if (!await project.importFiles([file], true, bin)) return { item: null };
     const folder = ppro.FolderItem.cast(bin);
     const name = file.split(/[\\/]/).pop();
-    return (await folder.getItems()).reverse().find((item) => item.name === name || item.name === name.replace(/\.\w+$/, '')) ?? null;
+    const item = (await folder.getItems()).reverse().find((item) => item.name === name || item.name === name.replace(/\.\w+$/, '')) ?? null;
+    return { folder, item };
 }
 
-async function place({ timeline, file, captions }) {
-    const now = await current();
-    if (!now || String(now.sequence.guid) !== timeline) return { problem: 'changed' };
-    const { project, sequence, timebase } = now;
-    const item = await importFile(project, file);
-    if (!item) return { problem: 'place' };
-    if (!captions.length) return {}; // an .srt only goes in the project
-
-    // Captions made before would show through.
+// Captions made before, which would show through.
+async function olderCaptions(sequence) {
     const old = [];
-    const count = await sequence.getVideoTrackCount();
-    for (let i = 0; i < count; i++) {
-        const track = await sequence.getVideoTrack(i);
-        for (const clip of track.getTrackItems(CLIP, false)) {
+    for (let i = 0; i < await sequence.getVideoTrackCount(); i++) {
+        for (const clip of (await sequence.getVideoTrack(i)).getTrackItems(CLIP, false)) {
             const source = await clip.getProjectItem().catch(() => null);
             const media = source && await ppro.ClipProjectItem.cast(source)?.getMediaFilePath().catch(() => '');
             if (/[\\/]QuickCaptions[\\/][^\\/]* captions( \d+)?\.mov$/.test(media) && !await clip.isDisabled()) old.push(clip);
         }
     }
+    return old;
+}
+
+async function placeClips({ project, sequence, timebase }, item, captions, progress) {
+    const old = await olderCaptions(sequence);
+    const count = await sequence.getVideoTrackCount(); // one past the last track, so Premiere adds one
     const clip = ppro.ClipProjectItem.cast(item);
     const editor = ppro.SequenceEditor.getEditor(sequence);
-    change(project, 'Add captions', () => [
-        ...captions.flatMap(({ from, to, at }) => [
-            clip.createSetInOutPointsAction(ticks(at * timebase), ticks((at + to - from) * timebase)),
-            editor.createOverwriteItemAction(clip, ticks(from * timebase), count, -1),
-        ]),
-        clip.createClearInOutPointsAction(),
-        ...old.map((clip) => clip.createSetDisabledAction(true)),
-    ]);
+    const choose = ({ from, to, at }) => clip.createSetInOutPointsAction(ticks(at * timebase), ticks((at + to - from) * timebase));
+    // Premiere places the part between In and Out as it was before the step. So each step places one caption and
+    // chooses the part for the next.
+    change(project, 'Add captions', () => [choose(captions[0])]);
+    for (const [i, { from }] of captions.entries()) {
+        const next = captions[i + 1];
+        change(project, 'Add captions', () => [
+            editor.createOverwriteItemAction(item, ticks(from * timebase), count, 0),
+            next ? choose(next) : clip.createClearInOutPointsAction(),
+        ]);
+        if (i % 20 === 19) await progress(i + 1);
+    }
+    // Looks at what is really there, because Premiere doesn't say when it leaves something out.
     const track = await sequence.getVideoTrack(count);
     const made = track?.getTrackItems(CLIP, false) ?? [];
-    // Looks at what is really there, because Premiere doesn't say when it leaves something out.
-    const right = made.length === captions.length && (await Promise.all(made.map(async (item, i) => {
-        const [start, end, first] = [await item.getStartTime(), await item.getEndTime(), await item.getInPoint()].map((time) => Math.round(time.ticksNumber / timebase));
-        return start === captions[i].from && end === captions[i].to && first === captions[i].at;
-    }))).every(Boolean);
-    if (!right) return { problem: 'error', detail: `${made.length} of ${captions.length} captions are in place, or they are at the wrong time. Undo in Premiere takes them away` };
-    change(project, 'Name the caption track', () => [track.createSetNameAction(NAME)]);
+    let right = made.length === captions.length;
+    for (const [i, { from, to, at }] of captions.entries()) {
+        if (!right) break;
+        const [start, end, first] = [await made[i].getStartTime(), await made[i].getEndTime(), await made[i].getInPoint()].map((time) => Math.round(time.ticksNumber / timebase));
+        right = start === from && end === to && first === at;
+    }
+    if (!right) throw new Error(`Premiere put ${made.length} of ${captions.length} captions in place, or at the wrong time, so they were taken out again`);
+    change(project, 'Finish captions', () => [track.createSetNameAction(NAME), ...old.map((clip) => clip.createSetDisabledAction(true))]);
+}
+
+async function place({ timeline, file, captions }, progress) {
+    const now = await current();
+    if (!now || String(now.sequence.guid) !== timeline) return { problem: 'changed' };
+    const { folder, item } = await importFile(now.project, file);
+    if (!item) return { problem: 'place' };
+    if (!captions.length) return {}; // an .srt only goes in the project
+    try {
+        await placeClips(now, item, captions, progress);
+    } catch (error) {
+        // The app deletes the video, so nothing may keep using it. This takes its clips along.
+        change(now.project, 'Take out captions', () => [folder.createRemoveItemAction(item)]);
+        throw error;
+    }
     return {};
 }
 
@@ -158,7 +178,7 @@ async function listen() {
         } catch {
             return; // nothing asked
         }
-        const work = { read, place: () => place(ask.plan) }[ask.name];
+        const work = { read, place: () => place(ask.plan, (progress) => say({ ask: ask.ask, progress })) }[ask.name];
         if (!work) return;
         // The app waits as long as it keeps hearing something.
         const alive = setInterval(() => say({ ask: ask.ask, progress: 0 }), 3000);

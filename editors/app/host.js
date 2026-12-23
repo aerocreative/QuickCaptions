@@ -14,7 +14,7 @@ const EDITORS = {
     },
     premiere: {
         name: 'Premiere',
-        connect: 'QuickCaptions can\'t reach Premiere. In Premiere, open Window > UXP Plugins > QuickCaptions and leave that panel open.',
+        connect: 'QuickCaptions can\'t reach Premiere. Start Premiere and open a project. If that doesn\'t help, check that QuickCaptions is under Window > UXP Plugins.',
         empty: 'There are no words yet. In Premiere, transcribe your clips in the Text panel, or open a subtitle file (.srt) here.',
         addOn: {
             button: 'Add the panel to Premiere',
