@@ -68,6 +68,7 @@ function drawExtras() {
 
 async function editorJob(captions) {
     const style = currentStyle();
+    await loadFont(style);
     const ratio = lineRatio(style);
     const em = 0.8 * style.size * timeline.width / ratio;
     let font;
@@ -82,6 +83,12 @@ async function editorJob(captions) {
     };
 }
 
+// A line's height is measured, and that only goes right once the font is there.
+async function loadFont({ font, weight, italic }) {
+    await document.fonts.load(`${italic ? 'italic' : 'normal'} ${weight} 100px "${font}"`);
+    lineRatios.clear();
+}
+
 async function reread() {
     readBefore = '';
     await read();
@@ -91,6 +98,7 @@ function startExtras() {
     document.title = `QuickCaptions for ${EDITOR.name}`;
     $('text-choice').append(EDITOR.text);
     listFonts([]);
+    document.fonts.addEventListener('loadingdone', () => { lineRatios.clear(); settle(); drawScreen(); });
     $('output').addEventListener('change', ({ target }) => change({ output: target.value }));
     $('font').addEventListener('change', () => {
         const faces = (fonts.get($('font').value) ?? []).map(({ style }) => style);

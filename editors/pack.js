@@ -1,5 +1,6 @@
 // Turns an unpacked Electron and this repository into the finished app: node editors/pack.js blender <electron> <out>
 // <electron> is the unpacked official download, for Windows or for a Mac. Nothing in it is changed but names.
+process.noAsar = true; // for when Electron itself runs this: it would take default_app.asar for a folder
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');

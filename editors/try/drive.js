@@ -13,6 +13,9 @@ app.setPath('userData', path.join(results, 'settings', 'window'));
 dialog.showOpenDialog = async () => ({ filePaths: [path.resolve(open)] });
 require(path.resolve(source, 'main.js'));
 
+// Windows stops drawing a window that something else covers, and this one may be behind an editor.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 app.whenReady().then(async () => {
     await wait(2500);
     const page = BrowserWindow.getAllWindows()[0].webContents;

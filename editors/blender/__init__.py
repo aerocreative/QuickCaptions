@@ -73,15 +73,14 @@ def read():
             "on": any(not strip.mute for strip in strips),
             "subtitles": subtitles,
         })
-    percent = render.resolution_percentage / 100
     top = math.gcd(round(render.fps * 1000), round(render.fps_base * 1000))
     part = {"from": scene.frame_preview_start, "to": scene.frame_preview_end + 1} if scene.use_preview_range else None
     return {
         "id": timeline_id(scene),
         "name": bpy.path.display_name_from_filepath(bpy.data.filepath) or scene.name,
         "folder": os.path.dirname(bpy.data.filepath),
-        "width": round(render.resolution_x * percent),
-        "height": round(render.resolution_y * percent),
+        "width": render.resolution_x,
+        "height": render.resolution_y,
         "rate": [round(render.fps * 1000) // top, round(render.fps_base * 1000) // top],
         "start": scene.frame_start,
         "range": part,
@@ -116,7 +115,10 @@ def dress(strip, caption, look, font):
     strip.wrap_width = 0
     strip.alignment_x = "CENTER"
     strip.anchor_x = strip.anchor_y = "CENTER"
-    strip.location = scene["across"], scene["up"]
+    # Blender grows a strip around the middle of the frame. So the text sits there, and the whole strip is moved.
+    strip.location = 0.5, 0.5
+    strip.transform.offset_x = (scene["across"] - 0.5) * width
+    strip.transform.offset_y = (scene["up"] - 0.5) * height
     strip.color = linear(style["fill"])
     if hasattr(strip, "space_line"):  # not in every Blender 5
         strip.space_line = style["lineSpacing"]
@@ -124,7 +126,10 @@ def dress(strip, caption, look, font):
     strip.use_outline = bool(outline)
     if outline:
         strip.outline_color = linear(outline["color"])
-        strip.outline_width = outline["thickness"] / 0.8
+        # Half of this times the height of a line, in whole pixels. Blender rounds down, so this goes to the nearest.
+        tall = line / style["lineSpacing"]
+        pixels = round(outline["thickness"] / 1.6 * tall)
+        strip.outline_width = min(1, 2 * (pixels + 0.2) / tall)
     strip.use_shadow = bool(shadow)
     if shadow:
         strip.shadow_color = linear(shadow["color"])
@@ -137,7 +142,6 @@ def dress(strip, caption, look, font):
         strip.box_color = linear(box["color"], box["alpha"])
         strip.box_margin = 0.16 * em / width
         strip.box_roundness = min(1, box["round"] * em / tall)
-    strip.transform.origin = scene["across"], scene["up"]
 
 
 def move(scene, strip, motion, first):

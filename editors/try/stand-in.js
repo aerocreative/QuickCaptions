@@ -53,6 +53,9 @@ child.on('close', () => {
     assert.doesNotMatch(log, /^(console|failed):/m);
     const made = editor === 'shotcut' ? fs.readdirSync(results).filter((file) => /with captions/.test(file)) : plans;
     assert.equal(made.length, 3);
+    // Montserrat's lines are 1.219 times as tall as its letters. With another number, it wasn't loaded yet.
+    const em = editor === 'blender' && plans[1].text.em;
+    assert.ok(em === false || Math.abs(em - 0.8 * 0.09 * 1080 / 1.219) < 1, `The letters are ${em} pixels`);
     console.log('window: all fine');
     if (!program) process.exit();
     // It makes this folder when it has started.

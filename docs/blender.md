@@ -46,6 +46,8 @@ The captions go on a new channel at the top. Older ones from QuickCaptions are m
 
 The video is in a folder called QuickCaptions next to your `.blend` file, or in your Videos folder if the project isn't saved yet. Keep that folder with the project.
 
+If white captions look gray, Blender is changing the colors of everything in the scene. Set **Render > Color Management > View Transform** to **Standard**.
+
 ## Change the look
 
 Open **Change the look** to pick a font, size, color, outline, shadow and a box behind the text. The list has every font on your computer once you've clicked in the window. **Save** keeps the look under a name. The Blender, Premiere and Shotcut versions share saved looks and presets. The ones in Resolve are separate.

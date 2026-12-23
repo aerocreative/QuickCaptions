@@ -203,7 +203,7 @@ function answerWindow(host, store) {
 
 function openWindow() {
     window = new BrowserWindow({
-        width: 840, height: 800, minWidth: 400, minHeight: 400, useContentSize: true,
+        width: 840, height: 840, minWidth: 400, minHeight: 400, useContentSize: true,
         title: productName, backgroundColor: '#1b1b1f',
         // Otherwise it disappears behind the editor as soon as someone clicks there.
         alwaysOnTop: editor !== 'shotcut',
