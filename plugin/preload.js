@@ -9,7 +9,8 @@ contextBridge.exposeInMainWorld('quick', {
     keepSettings: ask('keep-settings'),
     keepPresets: ask('keep-presets'),
     saveLook: ask('save-look'),
+    subtitle: ask('subtitle'),
     listen: ask('listen'),
     generate: ask('generate'),
-    onProgress: (show) => ipcRenderer.on('progress', (_, amount) => show(amount)),
+    onProgress: (show) => ipcRenderer.removeAllListeners('progress').on('progress', (_, amount) => show(amount)),
 });

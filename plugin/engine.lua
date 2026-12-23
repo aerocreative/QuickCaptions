@@ -139,6 +139,33 @@ function jobs.read()
     }
 end
 
+---------------------------------------------------------------- making subtitles
+
+-- Passes on how far Resolve is until it's done. False when it gave up.
+local function finished(project, statusName)
+    local shown
+    while true do
+        local status = project[statusName](project) or {}
+        if status.Error or status.JobStatus == "Failed" or status.JobStatus == "Cancelled" then return false end
+        if status.JobStatus == "Complete" then return true end
+        local percent = status.CompletionPercentage
+        if percent and percent ~= shown then say({ progress = percent }) end
+        shown = percent
+        bmd.wait(0.5)
+    end
+end
+
+-- The same as Timeline > Create Subtitles from Audio. Only for a timeline that has none.
+function jobs.subtitle(job)
+    local _, project, timeline = open()
+    if timeline:GetUniqueId() ~= job.timeline then stop("changed") end
+    for index = 1, timeline:GetTrackCount("subtitle") do
+        if #(timeline:GetItemListInTrack("subtitle", index) or {}) > 0 then return { made = false } end
+    end
+    if not timeline:CreateSubtitlesFromAudio() or not finished(project, "GetCreateSubtitlesFromAudioStatus") then stop("speech") end
+    return { made = true }
+end
+
 ---------------------------------------------------------------- hearing words
 
 function jobs.listen()
@@ -148,17 +175,7 @@ function jobs.listen()
     -- A timeline keeps its old transcript after an edit until it is cleared.
     clip:ClearTranscription(true)
     if not clip:TranscribeAudio(false, true) then return { words = { list = {} } } end
-
-    local shown
-    while true do
-        local status = project:GetTranscribeAudioStatus() or {}
-        if status.Error or status.JobStatus == "Failed" or status.JobStatus == "Cancelled" then return { words = { list = {} } } end
-        if status.JobStatus == "Complete" then break end
-        local percent = status.CompletionPercentage
-        if percent and percent ~= shown then say({ progress = percent }) end
-        shown = percent
-        bmd.wait(0.5)
-    end
+    if not finished(project, "GetTranscribeAudioStatus") then return { words = { list = {} } } end
 
     local words = {}
     for _, segment in ipairs((clip:GetTranscription(true) or {}).segments or {}) do

@@ -4,6 +4,8 @@
 local here = arg and arg[0]:match("^(.*)/test/") or "."
 local ROW = { __index = function(row, name) return function() return row["_" .. name] end end }
 
+bmd = { wait = function() end }
+
 local function newText()
     local tool = { Name = "Template", inputs = {} }
     local target = { connected = nil }
@@ -87,9 +89,11 @@ local function newWorld(options)
         return new
     end
     function timeline:DeleteClips(items) world.deleted = #items end
-    function timeline:GetItemListInTrack() return { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
+    function timeline:CreateSubtitlesFromAudio() world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
+    function timeline:GetItemListInTrack() return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
-    local project = { GetCurrentTimeline = function() return timeline end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
+    local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }
+    local project = { GetCurrentTimeline = function() return timeline end, GetCreateSubtitlesFromAudioStatus = function() return table.remove(steps, 1) end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
     _G.Resolve = function()
         return { GetProjectManager = function() return { GetCurrentProject = function() return project end } end,
             GetCurrentPage = function() return world.page end, OpenPage = function(_, page) world.page = page end,
@@ -158,6 +162,19 @@ has(answer, [["name":"A \"quoted\"\nname"]])
 has(answer, [["text":"hé\tllo"]])
 has(answer, '"from":86424')
 has(answer, '"to":86601')
+
+-- Resolve makes subtitles only where there are none.
+world = newWorld({ blank = true })
+answer, said = run('{name="subtitle",timeline="t"}')
+has(answer, '"made":true')
+has(said[1], '"progress":40')
+assert(world.asked)
+world = newWorld()
+has(run('{name="subtitle",timeline="t"}'), '"made":false')
+assert(not world.asked, "left the subtitles alone")
+newWorld({ blank = true, silent = true })
+has(run('{name="subtitle",timeline="t"}'), '"problem":"speech"')
+has(run('{name="subtitle",timeline="other"}'), '"problem":"changed"')
 
 -- Drop-frame: the playhead goes back to the very same timecode.
 for _, code in ipairs({ "01:00:00;00", "01:00:59;29", "01:01:00;02", "01:09:59;29", "01:10:00;00", "01:20:01;17" }) do

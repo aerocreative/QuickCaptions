@@ -47,6 +47,8 @@ function answerWindow(store) {
     ipcMain.handle('keep-settings', (_, settings) => store.keepSettings(settings));
     ipcMain.handle('keep-presets', (_, presets) => store.keepPresets(presets));
     ipcMain.handle('read', () => run({ name: 'read' }, { timeout: QUICK }));
+    // No time limit, because a long timeline takes a while.
+    ipcMain.handle('subtitle', (event, timeline) => run({ name: 'subtitle', timeline }, { onProgress: report(event) }));
     ipcMain.handle('listen', (event) => run({ name: 'listen' }, { onProgress: report(event) }));
     ipcMain.handle('save-look', async (_, asked) => {
         const name = safeName(asked) || 'Look';

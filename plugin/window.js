@@ -30,6 +30,7 @@ const PROBLEMS = {
     park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
     changed: 'Another timeline is open now. Check the settings and press Generate captions again.',
     write: 'Resolve couldn\'t save that look.',
+    speech: 'Resolve couldn\'t make subtitles. Check that this timeline has a clip with someone talking and that its audio is switched on.',
 };
 const problemText = ({ problem, detail }) => PROBLEMS[problem] ?? `Resolve stopped with an error: ${detail}`;
 
@@ -61,6 +62,8 @@ function lookFrom(value) {
 }
 
 const track = () => (timeline?.problem ? null : timeline?.tracks[settings.track] ?? null);
+// Then Generate has Resolve make them first.
+const needsSubtitles = () => Boolean(timeline?.tracks) && !timeline.tracks.some(({ subtitles }) => subtitles.length);
 const heardKey = () => JSON.stringify([timeline.id, track().subtitles]);
 const heardWords = () => (heard && track() && heard.of === heardKey() ? heard.words : null);
 
@@ -288,9 +291,7 @@ const count = (number) => `${number} ${number === 1 ? 'caption' : 'captions'}`;
 function normalStatus() {
     if (!timeline) return 'Reading the timeline';
     if (timeline.problem) return problemText(timeline);
-    if (!timeline.tracks.some(({ subtitles }) => subtitles.length)) {
-        return 'This timeline has no subtitles yet. Make some with Create Subtitles from Audio in Resolve\'s Timeline menu.';
-    }
+    if (needsSubtitles()) return 'This timeline has no subtitles yet. When you generate, Resolve makes them from the audio first.';
     if (!track().subtitles.length) return 'This subtitle track is empty.';
     const captions = captionsNow();
     if (!captions.length && timeline.range) return 'There are no subtitles between In and Out.';
@@ -317,7 +318,7 @@ function draw() {
     $('remove-all').textContent = settings.removed.length === PUNCTUATION.length ? 'None' : 'All';
     $('spots').querySelector(`[value="${settings.spot}"]`).checked = true;
     $('retry').hidden = !timeline?.problem;
-    $('generate').disabled = busy || !captionsNow().length;
+    $('generate').disabled = busy || !(needsSubtitles() || captionsNow().length);
     drawScreen();
 }
 
@@ -344,6 +345,12 @@ function change(changes) {
 
 let readBefore = '';
 
+function show(now) {
+    timeline = now;
+    if (!timeline.problem && !timeline.tracks[settings.track]) settings.track = Math.max(0, timeline.tracks.findIndex(({ on }) => on));
+    redraw();
+}
+
 async function read() {
     if (busy) return;
     const now = await quick.read();
@@ -351,9 +358,7 @@ async function read() {
     // Redrawing closes an open list, so leave everything alone when nothing changed.
     if (busy || text === readBefore) return;
     readBefore = text;
-    timeline = now;
-    if (!timeline.problem && !timeline.tracks[settings.track]) settings.track = Math.max(0, timeline.tracks.findIndex(({ on }) => on));
-    redraw();
+    show(now);
     say(normalStatus());
 }
 
@@ -373,9 +378,28 @@ async function work(message, job) {
     }
 }
 
+// Returns what went wrong, if anything.
+async function makeSubtitles() {
+    quick.onProgress((percent) => say(`Resolve is making subtitles from the audio, ${Math.round(percent)}% done`));
+    const answer = await quick.subtitle(timeline.id);
+    if (answer.problem) return problemText(answer);
+    show(await quick.read());
+    if (timeline.problem) return problemText(timeline);
+    settings.track = Math.max(0, timeline.tracks.findIndex(({ subtitles }) => subtitles.length));
+    redraw();
+    return captionsNow().length ? '' : needsSubtitles() ? 'Resolve didn\'t hear any words in this timeline.' : normalStatus();
+}
+
 async function generate() {
     let finished = '';
-    await work(settings.highlight && !heardWords() ? 'Listening for when each word is said. This can take a minute.' : 'Making captions', async () => {
+    const listens = 'Listening for when each word is said. This can take a minute.';
+    const fresh = needsSubtitles();
+    await work(fresh ? 'Resolve is making subtitles from the audio. This can take a few minutes.' : settings.highlight && !heardWords() ? listens : 'Making captions', async () => {
+        if (fresh) {
+            finished = await makeSubtitles();
+            if (finished) return;
+            say(settings.highlight ? listens : 'Making captions');
+        }
         if (settings.highlight && !heardWords()) {
             const of = heardKey();
             quick.onProgress((percent) => say(`Listening for when each word is said, ${Math.round(percent)}% done`));
@@ -397,7 +421,7 @@ async function generate() {
         });
         finished = answer.problem ? problemText(answer)
             : answer.missingFont ? `Done, but this computer doesn't have the font ${answer.missingFont}, so the captions may look blank. Install it or choose another look.`
-            : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.`;
+            : `Done. ${count(captions.length)} ${captions.length === 1 ? 'is' : 'are'} on a new video track called QuickCaptions.${fresh ? ' If a word is wrong, fix it in the subtitle track and generate again.' : ''}`;
         templateLooks = (await quick.load()).templates;
         return answer;
     });
