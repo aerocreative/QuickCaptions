@@ -1,4 +1,4 @@
-// Opens the real window without Resolve: electron mac/window-test.js <plugin folder> <picture to save>
+// Opens the real window without Resolve: electron mac/open-window.js <plugin folder> <picture to save>
 // A stand-in for fuscript has to be where Resolve keeps it. It answers like engine.lua: see fuscript.sh.
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
