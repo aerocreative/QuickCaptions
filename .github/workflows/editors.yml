@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: editors-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   ELECTRON: 45.8.2
 jobs:
@@ -96,7 +99,7 @@ jobs:
           if (Run $setup) { throw "The install failed" }
           Check-Files
           # The window opens from the installed files and makes captions, with a stand-in for the editor.
-          node editors/try/stand-in.js $env:EDITOR "$app\QuickCaptions for $env:NAME.exe" "$app\resources\app" results
+          node editors/try/stand-in.js $env:EDITOR "$env:RUNNER_TEMP\electron\electron.exe" "$app\resources\app" results "$app\QuickCaptions for $env:NAME.exe"
           if ($LASTEXITCODE) { throw "The window did not work" }
           Set-Content "$app\resources\app\main.js" "old version"
           Set-Content "$app\resources\app\gone.js" "old version"
@@ -166,7 +169,7 @@ jobs:
           app="/Applications/QuickCaptions for $NAME.app"
           sudo installer -pkg "$pkg" -target /
           diff -r "dist/app/QuickCaptions for $NAME.app" "$app"
-          node editors/try/stand-in.js "$EDITOR" "$app/Contents/MacOS/QuickCaptions for $NAME" "$app/Contents/Resources/app" results
+          node editors/try/stand-in.js "$EDITOR" "$RUNNER_TEMP/electron-x64/Electron.app/Contents/MacOS/Electron" "$app/Contents/Resources/app" results "$app/Contents/MacOS/QuickCaptions for $NAME"
           echo old | sudo tee "$app/Contents/Resources/app/main.js" "$app/Contents/Resources/app/gone.js"
           sudo installer -pkg "$pkg" -target /
           diff -r "dist/app/QuickCaptions for $NAME.app" "$app"

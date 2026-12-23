@@ -1,11 +1,13 @@
-// Runs drive.js in a finished app, and answers it like the editor would:
-// node editors/try/stand-in.js <blender|premiere|shotcut> <the app's program> <its app folder> <results folder>
+// Runs drive.js on a finished app and answers it like the editor would, then starts the app itself for a moment:
+// node editors/try/stand-in.js <blender|premiere|shotcut> <Electron> <the app's own folder> <results folder> [the app's program]
+// A finished app only runs its own code, so drive.js needs a plain Electron.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 
-const [editor, program, source, given] = process.argv.slice(2);
+const [editor, electron, source, given, program] = process.argv.slice(2);
 const results = path.resolve(given);
 const link = path.join(results, editor === 'premiere'
     ? 'settings/Adobe/UXP/PluginsStorage/PPRO/27/External/com.aerocreative.quickcaptions.premiere/PluginData' : 'link');
@@ -42,7 +44,7 @@ Hello there
 00:00:03,000 --&gt; 00:00:04,000
 Bye</property></filter></tractor></mlt>`);
 
-const child = spawn(program, [path.join(__dirname, 'drive.js'), source, results, editor === 'shotcut' ? project : '-', `--link=${link}`], { stdio: 'inherit' });
+const child = spawn(electron, [path.join(__dirname, 'drive.js'), source, results, editor === 'shotcut' ? project : '-', `--link=${link}`], { stdio: 'inherit' });
 const late = setTimeout(() => child.kill(), 120_000);
 child.on('close', () => {
     clearTimeout(late);
@@ -52,5 +54,16 @@ child.on('close', () => {
     const made = editor === 'shotcut' ? fs.readdirSync(results).filter((file) => /with captions/.test(file)) : plans;
     assert.equal(made.length, 3);
     console.log('window: all fine');
-    process.exit();
+    if (!program) process.exit();
+    // It makes this folder when it has started.
+    const looks = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'Library/Application Support'), 'QuickCaptions Looks');
+    fs.rmSync(looks, { recursive: true, force: true });
+    const app = spawn(program, { stdio: 'inherit' });
+    app.on('exit', (code) => assert.fail(`The app closed by itself: ${code}`));
+    setTimeout(() => {
+        assert.ok(fs.existsSync(looks), 'The app did not start');
+        app.removeAllListeners('exit').on('exit', () => process.exit());
+        app.kill();
+        console.log('app: starts');
+    }, 10_000);
 });
