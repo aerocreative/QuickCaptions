@@ -211,7 +211,7 @@ function openWindow() {
         closing = true;
         window.hide();
     });
-    window.loadFile('index.html');
+    window.loadFile(path.join(__dirname, 'index.html'));
 }
 
 if (!app.requestSingleInstanceLock()) {
