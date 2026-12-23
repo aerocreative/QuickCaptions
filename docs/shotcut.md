@@ -4,6 +4,10 @@ Puts styled, animated captions in a Shotcut project, on Windows or a Mac. It's m
 
 This is one of the [QuickCaptions](../README.md) versions. It has its own window and doesn't need DaVinci Resolve.
 
+![The QuickCaptions window, here in the Blender version](editors-window.png)
+
+It's tested with Shotcut 26.11.15 on Windows. The Mac version installs and makes captions in a test on macOS 15, but nobody has used it with Shotcut on a Mac yet.
+
 ## Install
 
 Get the files from the newest **shotcut-v** release on the [releases page](https://github.com/aerocreative/QuickCaptions/releases?q=shotcut-v).

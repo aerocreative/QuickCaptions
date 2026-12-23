@@ -4,6 +4,10 @@ Puts styled, animated captions on a timeline in Blender's Video Sequencer. You n
 
 This is one of the [QuickCaptions](../README.md) versions. It has its own window and doesn't need DaVinci Resolve.
 
+![The QuickCaptions window](editors-window.png)
+
+It's tested with Blender 5.3.1 on Windows. The Mac version installs and makes captions in a test on macOS 15, but nobody has used it with Blender on a Mac yet.
+
 ## Install
 
 Get the files from the newest **blender-v** release on the [releases page](https://github.com/aerocreative/QuickCaptions/releases?q=blender-v).

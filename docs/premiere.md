@@ -4,6 +4,10 @@ Puts styled, animated captions on a sequence in Premiere Pro. You need Premiere 
 
 This is one of the [QuickCaptions](../README.md) versions. It has its own window and doesn't need DaVinci Resolve.
 
+![The QuickCaptions window, here in the Blender version](editors-window.png)
+
+It's tested with Premiere Pro 27.0.1 on Windows. The Mac version installs and makes captions in a test on macOS 15, but nobody has used it with Premiere on a Mac yet.
+
 ## Install
 
 Get the files from the newest **premiere-v** release on the [releases page](https://github.com/aerocreative/QuickCaptions/releases?q=premiere-v).
