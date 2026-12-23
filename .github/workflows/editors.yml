@@ -126,7 +126,7 @@ jobs:
           path: results/*.png
   mac:
     needs: test
-    runs-on: macos-26
+    runs-on: macos-15-intel # the ones with an Apple chip often never start
     continue-on-error: true # until the first full run has passed
     timeout-minutes: 15
     strategy:
@@ -155,14 +155,14 @@ jobs:
           name=$(node -p "require('./editors/build.js').EDITORS[process.env.EDITOR]")
           version=$(node -p "require('./editors/build.js').VERSION")
           echo "NAME=$name" >> "$GITHUB_ENV"
-          for chip in x64 arm64; do
+          for chip in arm64 x64; do
             node editors/pack.js "$EDITOR" "$RUNNER_TEMP/electron-$chip" dist/app
             codesign --verify --deep --strict "dist/app/QuickCaptions for $name.app"
             editors/pkg.sh "$EDITOR" "$name" "$version" "$([ $chip = x64 ] && echo x86_64 || echo arm64)"
           done
       - name: Install, use and update it
         run: |
-          pkg="dist/QuickCaptions-$NAME-Mac.pkg"
+          pkg="dist/QuickCaptions-$NAME-Mac-Intel.pkg"
           app="/Applications/QuickCaptions for $NAME.app"
           sudo installer -pkg "$pkg" -target /
           diff -r "dist/app/QuickCaptions for $NAME.app" "$app"

@@ -4,6 +4,17 @@ Turns the speech or subtitles on a DaVinci Resolve timeline into styled, animate
 
 ![The QuickCaptions window](docs/window.png)
 
+## Pick your editor
+
+| Editor | Download | How to use it |
+|---|---|---|
+| DaVinci Resolve Studio | [Latest release](https://github.com/aerocreative/QuickCaptions/releases/latest) | This page |
+| Blender | [Blender releases](https://github.com/aerocreative/QuickCaptions/releases?q=blender-v) | [QuickCaptions for Blender](docs/blender.md) |
+| Premiere Pro | [Premiere releases](https://github.com/aerocreative/QuickCaptions/releases?q=premiere-v) | [QuickCaptions for Premiere](docs/premiere.md) |
+| Shotcut | [Shotcut releases](https://github.com/aerocreative/QuickCaptions/releases?q=shotcut-v) | [QuickCaptions for Shotcut](docs/shotcut.md) |
+
+You only need the one for your editor. The rest of this page is about DaVinci Resolve.
+
 ## Install
 
 You need DaVinci Resolve Studio 21.1 or later on Windows or a Mac. The free version of Resolve can't run workflow integrations. It's tested in Resolve 21.2.2 on Windows. The Mac version installs and opens on macOS 26, but nobody has made captions with it in Resolve on a Mac yet.
@@ -97,6 +108,8 @@ There's nothing to compile. Resolve runs the files in `plugin/` as they are, and
 |---|---|
 | `main.js`, `preload.js` | Open the window and connect it to the rest |
 | `window.js`, `index.html`, `window.css` | The window |
+| `host.js` | What the window says about Resolve |
+| `drawing.js` | Draws a caption in its look |
 | `captions.js` | Line wrapping, gaps, letter case and word timing |
 | `animations.js` | The animations, as keyframes for both the preview and Resolve |
 | `engine.lua` | Everything that happens inside Resolve |
@@ -104,6 +117,15 @@ There's nothing to compile. Resolve runs the files in `plugin/` as they are, and
 | `lua.js` | Turns a job into Lua for the engine |
 | `store.js` | Looks, presets and settings on disk |
 
-Run the tests with `node --test` and `luajit test/engine.test.lua`. GitHub builds both installers after every push to `main`. To release a version, change it in `plugin/package.json` and `plugin/manifest.xml`, then publish a release with a tag such as `v3.0.0`.
+The versions for the other editors are in `editors/`. They use the same window, caption rules and animations, and come with Electron, which Resolve has built in. Nothing in them uses the internet either.
+
+| Folder | What's in it |
+|---|---|
+| `editors/app` | What those three have in common, and how Shotcut projects are read and written |
+| `editors/blender` | The add-on for Blender, under GPL-3.0-or-later |
+| `editors/premiere` | The panel for Premiere |
+| `editors/try` | Runs a finished app the way a person would |
+
+Run the tests with `node --test` and `luajit test/engine.test.lua`. GitHub builds both installers after every push to `main`. To release a version, change it in `plugin/package.json` and `plugin/manifest.xml`, then publish a release with a tag such as `v3.0.0`. For the other editors, change it in `editors/build.js` and in the manifest of the add-on or panel, and use a tag such as `blender-v1.0.0`. Leave **Set as the latest release** off for those, because the Resolve links go to the latest one.
 
 The fonts in the installer (Bangers, Hind, Montserrat, Roboto) and in the window (Open Sans) come from Google Fonts under the SIL Open Font License. See `plugin/font-licenses.txt`.

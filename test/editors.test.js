@@ -9,7 +9,7 @@ const { openMov } = require('../editors/app/mov.js');
 const { openLooks, checkStyle, DEFAULT_STYLE } = require('../editors/app/looks.js');
 const { openLink } = require('../editors/app/link.js');
 const { readProject, addCaptions } = require('../editors/app/shotcut.js');
-const { build, EDITORS } = require('../editors/build.js');
+const { build, EDITORS, VERSION } = require('../editors/build.js');
 const { keysFor } = require('../plugin/animations.js');
 
 const NTSC = [30000, 1001];
@@ -113,6 +113,12 @@ test('a Shotcut project gets a track on top and is otherwise unchanged', () => {
         assert.match(addCaptions(made, { captions, ...plan }), /<track producer="[^"]*" hide="video"\/>/);
     }
     assert.equal(readProject('<html></html>'), null);
+});
+
+test('the add-on and the panel have the same version as the app', () => {
+    const read = (file) => fs.readFileSync(path.join(__dirname, '../editors', file), 'utf8');
+    assert.equal(read('blender/blender_manifest.toml').match(/^version = "(.*)"/m)[1], VERSION);
+    assert.equal(JSON.parse(read('premiere/manifest.json')).version, VERSION);
 });
 
 test('every editor gets an app with all the files its window asks for', (t) => {
