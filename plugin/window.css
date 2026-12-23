@@ -113,18 +113,33 @@ details .row { margin-top: 10px; }
 .screen { position: relative; padding-left: 68px; }
 .phone { position: relative; width: 270px; aspect-ratio: 9 / 16; container-type: inline-size; }
 .phone img { display: block; width: 100%; height: 100%; }
-#caption { position: absolute; left: 50%; transform: translate(-50%, -50%); }
-#spots { position: absolute; inset: 0; }
+#caption { position: absolute; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+/* A slider as big as the screen, so the caption can be dragged and a height clicked anywhere. The marks stay at
+   the sides, because a line through the middle looks like the caption is crossed out. */
+#height { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; background: none; writing-mode: vertical-lr; direction: rtl; cursor: ns-resize; --grip: #d5d5da; }
+#height.custom { --grip: var(--chosen); }
+#height:focus-visible { outline-offset: -2px; border-radius: var(--inner); }
+#height::-webkit-slider-runnable-track { width: 100%; height: 100%; }
+#height::-webkit-slider-thumb { appearance: none; width: 270px; height: 24px; background: linear-gradient(var(--grip) 0 0) left / 8px 100% no-repeat, linear-gradient(var(--grip) 0 0) right / 8px 100% no-repeat; }
+#spots { position: absolute; inset: 0 auto 0 0; width: 68px; }
 #spots label { position: absolute; left: 0; right: 0; height: 13%; padding-left: 4px; transform: translateY(-50%); display: flex; align-items: center; color: var(--quiet); border-radius: var(--inner); }
 #spots label::after { content: ""; position: absolute; left: 58px; width: 10px; border-top: 2px solid #6b6b74; }
 #spots label:hover { color: var(--text); background: rgb(255 255 255 / .1); }
 #spots label:has(:checked) { color: var(--chosen); font-weight: 600; }
 #spots label:has(:checked)::after { border-color: var(--chosen); }
-#position-title { padding-left: 4px; }
+.title { display: flex; align-items: baseline; }
+#position-title { width: 68px; padding-left: 4px; }
+.title .help { padding: 0; }
 #fit { margin-left: 68px; width: 270px; min-height: 2.8em; padding: 0; }
 
 footer { position: sticky; bottom: var(--gap); display: flex; align-items: center; gap: 8px; box-shadow: 0 0 0 var(--gap) var(--window); }
-#status { flex: 1; padding-left: 4px; }
+#work { flex: 1; padding-left: 4px; }
+progress { appearance: none; display: block; width: 100%; height: 6px; margin-top: 4px; }
+progress::-webkit-progress-bar { background: var(--field); border-radius: 3px; overflow: hidden; }
+progress::-webkit-progress-value { background: var(--chosen); transition: width .2s; }
+/* Resolve hasn't said how far it is yet. */
+progress:indeterminate::-webkit-progress-bar { background: linear-gradient(var(--chosen) 0 0) 0 / 25% 100% no-repeat var(--field); animation: waiting 1.2s ease-in-out infinite alternate; }
+@keyframes waiting { to { background-position-x: 100%; } }
 
 dialog { width: 340px; border: 0; color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
@@ -135,4 +150,4 @@ dialog .row { justify-content: flex-end; }
 
 @media (max-width: 640px) { main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .row > label:first-child, .row > .name { flex-basis: 128px; } .row > label[for=preset] { flex-basis: 48px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::-webkit-progress-bar { transition: none !important; animation: none !important; } }

@@ -15,9 +15,13 @@ app.once('browser-window-created', (_, window) => window.webContents.once('did-f
         const until = async (code) => { while (!await ask(code)) await new Promise((wait) => setTimeout(wait, 100)); };
         await until(`document.getElementById('status').textContent.includes('Stand-in')`);
         assert.equal(await ask(`document.getElementById('generate').disabled`), false);
+        // Captions can go to a height of their own.
+        const top = await ask(`$('height').value = 0.42; $('height').dispatchEvent(new Event('input')); $('caption').style.top + settings.spot`);
+        assert.equal(top, '58%0.42');
         fs.writeFileSync(picture, (await window.webContents.capturePage()).toPNG());
         await ask(`document.getElementById('generate').click()`);
         await until(`document.getElementById('status').textContent.startsWith('Done')`);
+        assert.equal(await ask(`$('progress').hidden`), true);
         assert.ok(window.isVisible() && window.isAlwaysOnTop());
         const styles = path.join(app.getPath('appData'), 'Blackmagic Design', 'DaVinci Resolve', 'Fusion', 'QuickCaptions Styles');
         assert.ok(fs.existsSync(path.join(styles, 'Template previews')), 'the looks folder is in the wrong place');

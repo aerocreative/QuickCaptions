@@ -2,6 +2,8 @@
 const $ = (id) => document.getElementById(id);
 
 const SPOTS = { Top: 0.78, Upper: 0.64, Middle: 0.5, Lower: 0.36 }; // heights from the bottom of the frame
+// A preset keeps the name of a spot, or a height of its own.
+const heightOf = (spot) => SPOTS[spot] ?? spot;
 const PLAIN = {
     font: 'Open Sans', weight: 600, italic: false, size: 0.09, lineSpacing: 1,
     fill: 'rgb(255 255 255 / 1)', outline: null, box: null, shadow: null,
@@ -224,7 +226,7 @@ function drawScreen() {
     })));
     const phone = $('caption').parentElement.getBoundingClientRect();
     dress($('caption'), style ?? PLAIN, phone.width);
-    $('caption').style.top = `${100 * (1 - SPOTS[settings.spot])}%`;
+    $('caption').style.top = `${100 * (1 - heightOf(settings.spot))}%`;
 
     const scale = SCREEN.width / phone.width;
     const box = $('caption').querySelector('.front .lines').getBoundingClientRect();
@@ -234,7 +236,7 @@ function drawScreen() {
     };
     const hit = COVERED.find((part) => area.left < part.right && area.right > part.left && area.top < part.bottom && area.bottom > part.top);
     $('fit').textContent = area.left < 0 || area.right > SCREEN.width ? 'This runs off the sides of the screen. Try fewer characters per line.'
-        : hit ? `This runs into ${hit.name}. Try fewer characters per line or another spot.`
+        : hit ? `This runs into ${hit.name}. Try fewer characters per line or another height.`
         : kind === 'template' && !style ? `The window can show ${name} properly after you've made captions with it once.`
         : longest ? 'This is the longest caption in your timeline.'
         : 'This is example text.';
@@ -309,6 +311,12 @@ function normalStatus() {
 
 const say = (text) => { $('status').textContent = text; };
 
+// How far a job is, from 0 to 1. Without a number the bar only shows that something is going on.
+function progress(part) {
+    if (part === undefined) $('progress').removeAttribute('value');
+    else $('progress').value = part;
+}
+
 function draw() {
     fillPresets();
     $('animation').value = settings.animation;
@@ -325,7 +333,13 @@ function draw() {
     $('max-fill-row').hidden = settings.gaps !== 'short';
     for (const box of $('punctuation').querySelectorAll('input')) box.checked = settings.removed.includes(box.value);
     $('remove-all').textContent = settings.removed.length === PUNCTUATION.length ? 'None' : 'All';
-    $('spots').querySelector(`[value="${settings.spot}"]`).checked = true;
+    for (const spot of $('spots').querySelectorAll('input')) spot.checked = spot.value === settings.spot;
+    const custom = !(settings.spot in SPOTS);
+    const percent = `${Math.round(heightOf(settings.spot) * 1000) / 10}%`;
+    $('height').value = heightOf(settings.spot);
+    $('height').classList.toggle('custom', custom);
+    $('height').ariaValueText = `${percent} from the bottom`;
+    $('height-help').textContent = custom ? `Custom, ${percent} from the bottom` : 'Or drag the caption to any height.';
     $('retry').hidden = !timeline?.problem;
     $('generate').disabled = busy || !(needsSubtitles() || captionsNow().length);
     drawScreen();
@@ -376,6 +390,8 @@ async function read() {
 async function work(message, job) {
     busy = true;
     say(message);
+    progress();
+    $('progress').hidden = false;
     draw();
     try {
         return await job();
@@ -383,13 +399,17 @@ async function work(message, job) {
         return { problem: 'error', detail: error.message };
     } finally {
         busy = false;
+        $('progress').hidden = true;
         draw();
     }
 }
 
 // Returns what went wrong, if anything.
 async function makeSubtitles() {
-    quick.onProgress((percent) => say(`Resolve is making subtitles from the audio, ${Math.round(percent)}% done`));
+    quick.onProgress((percent) => {
+        say(`Resolve is making subtitles from the audio, ${Math.round(percent)}% done`);
+        progress(percent / 100);
+    });
     const answer = await quick.subtitle(timeline.id);
     if (answer.problem) return problemText(answer);
     show(await quick.read());
@@ -421,21 +441,29 @@ async function generate() {
         }
         if (settings.highlight && !heardWords()) {
             say('Listening for when each word is said. This can take a minute.');
+            progress();
             const of = heardKey();
-            quick.onProgress((percent) => say(`Listening for when each word is said, ${Math.round(percent)}% done`));
+            quick.onProgress((percent) => {
+                say(`Listening for when each word is said, ${Math.round(percent)}% done`);
+                progress(percent / 100);
+            });
             const answer = await quick.listen();
             // Without a transcript the timing is estimated, so this never stops the captions.
             heard = { of, words: answer.words ?? [] };
         }
         say('Making captions');
         const captions = captionsNow();
-        quick.onProgress((made) => say(`Made ${made} of ${captions.length} captions`));
+        progress(0);
+        quick.onProgress((made) => {
+            say(`Made ${made} of ${captions.length} captions`);
+            progress(made / captions.length);
+        });
         const { kind, name } = lookFrom(settings.look);
         const answer = await quick.generate({
             timeline: timeline.id,
             track: settings.track + 1,
             [kind || 'plain']: kind ? name : true,
-            height: SPOTS[settings.spot],
+            height: heightOf(settings.spot),
             color: settings.highlight ? hexToRgb(settings.highlightColor) : undefined,
             captions: captions.map((caption) => ({ ...forResolve(caption), motion: keysFor(settings.animation, caption.to - caption.from, timeline.rate) })),
         });
@@ -535,6 +563,10 @@ function listen() {
     $('gaps').addEventListener('change', () => change({ gaps: $('gaps').value }));
     $('max-fill').addEventListener('change', () => change({ maxFill: Math.min(9999, Math.max(1, Math.round(Number($('max-fill').value)) || defaults.maxFill)) }));
     $('spots').addEventListener('change', ({ target }) => change({ spot: target.value }));
+    $('height').addEventListener('input', () => {
+        const height = Number($('height').value);
+        change({ spot: Object.keys(SPOTS).find((name) => SPOTS[name] === height) ?? height });
+    });
     $('punctuation').addEventListener('change', () => {
         change({ removed: [...$('punctuation').querySelectorAll(':checked')].map((box) => box.value) });
     });

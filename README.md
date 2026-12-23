@@ -34,7 +34,7 @@ To check the file first, open Terminal and type `shasum -a 256 ~/Downloads/Quick
 
 1. Open your timeline.
 2. Go to **Workspace > Workflow Integrations > QuickCaptions**.
-3. Pick a look, an animation, a position and how many characters fit on a line.
+3. Pick a look, an animation, a position and how many characters fit on a line. For a height of your own, drag the caption on the example screen, or click where you want it.
 4. Click **Generate captions**. If the timeline has no subtitles yet, Resolve makes them from the audio first, which can take a few minutes. Once it says it's making captions, you can close the window and it finishes on its own.
 
 If a word is wrong, fix it in the subtitle track and generate again. QuickCaptions uses the subtitles that are there and never changes them. You can also make them yourself first, with **Timeline > Create Subtitles from Audio**.
@@ -72,7 +72,7 @@ If you've rewritten a caption so it no longer matches what was said, its timing 
 |---|---|
 | "QuickCaptions can't reach Resolve" | Set **External scripting using** to **Local** (see the install steps) |
 | Captions are blank | The font isn't on your computer. Install it, restart Resolve and generate again |
-| "This runs into the like and share buttons" | Use fewer characters per line, or another position |
+| "This runs into the like and share buttons" | Use fewer characters per line, or another height |
 | QuickCaptions isn't in the Workspace menu | Restart Resolve, and check that it's the Studio version |
 
 ## Update or remove
