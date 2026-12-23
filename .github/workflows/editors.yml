@@ -36,7 +36,6 @@ jobs:
   windows:
     needs: test
     runs-on: windows-2025
-    continue-on-error: true # until the first full run has passed
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -127,7 +126,6 @@ jobs:
   mac:
     needs: test
     runs-on: macos-15-intel # the ones with an Apple chip often never start
-    continue-on-error: true # until the first full run has passed
     timeout-minutes: 15
     strategy:
       fail-fast: false
