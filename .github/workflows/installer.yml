@@ -110,7 +110,7 @@ jobs:
           pkg=dist/QuickCaptions.pkg
           if sudo installer -pkg $pkg -target /; then echo "It installed without DaVinci Resolve"; exit 1; fi
           sudo mkdir -p "$(dirname "$FUSCRIPT")"
-          sudo cp test/fuscript.sh "$FUSCRIPT"
+          sudo cp mac/fuscript.sh "$FUSCRIPT"
           echo "someone's own" | sudo tee /Library/Fonts/Hind-Bold.ttf
           sudo installer -pkg $pkg -target /
           diff -r plugin "$APP"
@@ -124,7 +124,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/electron" && cd "$RUNNER_TEMP/electron"
           npm install --no-audit --no-fund electron@36.3.2 # the one in Resolve 21
-          npx electron "$GITHUB_WORKSPACE/test/window.test.electron.js" "$APP" "$GITHUB_WORKSPACE/dist/window.png"
+          npx electron "$GITHUB_WORKSPACE/mac/window-test.js" "$APP" "$GITHUB_WORKSPACE/dist/window.png"
       - name: Keep the installer for testing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
