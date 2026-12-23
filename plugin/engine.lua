@@ -118,16 +118,22 @@ local function firstText(item)
     return comp and comp:GetToolList(false, "TextPlus")[1], comp
 end
 
--- The captions that are showing on tracks QuickCaptions made. It leaves a mark inside each caption, and anything
--- without that mark is the user's own, wherever it is and whatever it's called.
+-- Each caption carries a mark with where it was made and its words. A title without one is the user's own. So is a
+-- copy they moved and gave other words, but not a caption they only moved or only reworded.
+local function isOurs(item)
+    local text, comp = firstText(item)
+    local from, words = tostring(text and comp:GetData(TRACK_NAME)):match("^(%d+) (.*)$")
+    return from and (tonumber(from) == item:GetStart() or words == text:GetInput("StyledText"))
+end
+
+-- The captions that are showing on tracks QuickCaptions made.
 local function captionTracks(timeline)
     local found = {}
     for index = 1, timeline:GetTrackCount("video") do
         if timeline:GetTrackName("video", index) == TRACK_NAME and timeline:GetIsTrackEnabled("video", index) then
             local items, ours = timeline:GetItemListInTrack("video", index) or {}, {}
             for _, item in ipairs(items) do
-                local text, comp = firstText(item)
-                if text and comp:GetData(TRACK_NAME) and item:GetClipEnabled() then ours[#ours + 1] = item end
+                if item:GetClipEnabled() and isOurs(item) then ours[#ours + 1] = item end
             end
             found[#found + 1] = { index = index, count = #items, ours = ours }
         end
@@ -473,7 +479,7 @@ local function style(item, caption, job, look)
     local motion = caption.motion or {}
     move(comp, text, motion, job)
     if job.color then highlight(comp, text, caption, motion, job.color) end
-    comp:SetData(TRACK_NAME, true)
+    comp:SetData(TRACK_NAME, ("%d %s"):format(caption.from, caption.text))
     comp:Unlock()
     return text:GetInput("Font")
 end
@@ -519,7 +525,7 @@ function jobs.generate(job)
     if timeline:GetUniqueId() ~= job.timeline then stop("changed") end
     local look
     if job.look then
-        look = lookIn(bmd.fileexists(job.look) and bmd.readfile(job.look)) or stop("look")
+        look = lookIn(bmd.readstring(job.look)) or stop("look")
     end
 
     -- Titles only go in reliably on the Edit page. On the Deliver page the playhead can refuse to move.
@@ -593,7 +599,7 @@ function jobs.generate(job)
         for _, item in ipairs(track.ours) do
             if not job.range or item:GetStart() < job.range.to and item:GetEnd() > job.range.from then replaced[#replaced + 1] = item end
         end
-        if #replaced == track.count then
+        if #replaced > 0 and #replaced == track.count then
             timeline:SetTrackEnable("video", track.index, false)
         else
             -- Something of the user's own is on that track too, or captions outside In and Out, so it stays on.

@@ -43,7 +43,7 @@ If a word is wrong, fix it in the subtitle track and apply animations again. Qui
 
 The captions go on a new video track called QuickCaptions, and the subtitle track is switched off so you don't see both. If you change your mind, change the settings and apply animations again. You get another track, and the older captions are switched off but never changed or deleted.
 
-QuickCaptions leaves your own titles and overlays alone, even one you put on a QuickCaptions track. It marks each caption it makes, and only ever switches those off.
+QuickCaptions leaves your own titles and overlays alone, even one you put on a QuickCaptions track. It marks each caption it makes, and only ever switches those off. If you copy one of its captions, move it and type something else, that one is yours too.
 
 To caption only part of the timeline, set In and Out first.
 
@@ -60,7 +60,7 @@ It's now in the list in every project. Your looks are files in this folder:
 - Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\QuickCaptions Styles`
 - Mac: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/QuickCaptions Styles`
 
-Delete a file there to remove a look, or give it to someone else to put in their own folder.
+Delete a file there to remove a look, or give it to someone else to put in their own folder. A look file can only hold settings. QuickCaptions won't use one that has code in it.
 
 **Preset**, at the top of the window, saves everything in the window except the subtitle track and the app in the example.
 

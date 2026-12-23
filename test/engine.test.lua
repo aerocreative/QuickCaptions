@@ -64,7 +64,7 @@ local function newWorld(options)
     -- A title that is there before QuickCaptions starts. `ours` is one it made in an earlier run.
     function world.title(track, from, words, ours)
         local it = item(track, from)
-        it.text.StyledText, it.data.QuickCaptions = words, ours
+        it.text.StyledText, it.data.QuickCaptions = words, ours and ("%d %s"):format(from, words)
         table.insert(world.video[track].items, it)
         return it
     end
@@ -133,6 +133,7 @@ end
 
 -- Captions land on their frames, on the new track, and everything else is as it was.
 local world = newWorld()
+world.title(2, 86400, "old", true)
 local answer, said = run(generate("color={1,0.5,0},"))
 has(answer, '"made":2')
 assert(#said == 3, "progress for each caption")
@@ -197,6 +198,18 @@ world = newWorld()
 own = world.title(2, 86600, "SALE")
 run(generate())
 assert(world.video[2].on and own.on)
+
+-- A caption that was only reworded or only moved is still ours. A copy with a new place and new words is the user's.
+world = newWorld()
+local reworded, moved, copy = world.title(2, 86400, "teh", true), world.title(2, 86520, "moved", true), world.title(2, 86640, "copied", true)
+reworded.text.StyledText = "the"
+moved.from, moved.to = 86530, 86630
+copy.from, copy.to, copy.text.StyledText = 86700, 86800, "SALE"
+run(generate())
+assert(world.video[2].on and not reworded.on and not moved.on and copy.on)
+world = newWorld()
+run(generate())
+assert(world.video[2].on, "an empty track is left alone")
 
 -- With In and Out set, the older captions outside them stay.
 world = newWorld()

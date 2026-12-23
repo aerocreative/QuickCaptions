@@ -70,7 +70,7 @@ function answerWindow(store) {
     ipcMain.handle('generate', async (event, job) => {
         const answer = await run({
             ...job, name: 'generate',
-            look: job.look ? store.lookFile(job.look) : undefined,
+            look: job.look ? store.readLook(job.look) : undefined,
             preview: job.template ? store.previewFile(job.template) : undefined,
         }, { onProgress: report(event) });
         return answer;

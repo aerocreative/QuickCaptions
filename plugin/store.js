@@ -43,6 +43,16 @@ function describe(setting) {
     };
 }
 
+// Resolve runs whatever code is in a look file, and people pass looks on to each other. So Resolve only gets one
+// that is nothing but values: names, numbers, quoted text and { }, with nothing that could call a function.
+function isOnlyValues(setting) {
+    if (setting.includes('\0')) return false;
+    const bones = setting.replace(/"(?:[^"\\\n]|\\.)*"/g, '\0').replace(/\bordered\(\)/g, '');
+    return /^\s*\{[\w\s{}\[\],;=.+\0-]*\}\s*$/.test(bones)
+        && !/--|\[\s*[[=]/.test(bones) // comments and long quotes, which could hide the rest from this check
+        && !/[\w\]}\0]\s*\0|[\]}\0]\s*\{|[a-z_]\w*\s*\./i.test(bones); // name "text", {} {} and name.name
+}
+
 function openStore(folder) {
     // What a template looks like is only known after it has been used once. Those are kept apart from saved looks.
     const previews = path.join(folder, 'Template previews');
@@ -69,6 +79,12 @@ function openStore(folder) {
     return {
         swapIn,
         lookFile: (name) => fileFor(name),
+        // The checked text itself, so the file can't change in between. Empty when it can't be used.
+        readLook: (name) => {
+            const file = fileFor(name);
+            const setting = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+            return isOnlyValues(setting) ? setting : '';
+        },
         previewFile: (name) => fileFor(safeName(name), previews),
         keepSettings: (settings) => keep('settings.json', settings),
         keepPresets: (presets) => keep('presets.json', presets),
@@ -85,4 +101,4 @@ function openStore(folder) {
 // Leaves out what Windows doesn't allow in a file name, on a Mac too, so looks can be shared between them.
 const safeName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().replace(/[. ]+$/, '');
 
-module.exports = { openStore, describe, safeName };
+module.exports = { openStore, describe, isOnlyValues, safeName };

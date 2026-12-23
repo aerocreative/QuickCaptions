@@ -37,7 +37,7 @@ const PROBLEMS = {
     place: 'Resolve wouldn\'t move a caption into place, so the new track was removed.',
     template: 'That template can\'t be used. Check that it\'s still in the Snap Captions bin.',
     textless: 'That template has no Text+ in it, so there\'s nowhere to put the words.',
-    look: 'That look can\'t be read. Save it again from a Text+ clip.',
+    look: 'That look can\'t be used, because its file is missing, damaged or has code in it. Save it again from a Text+ clip.',
     park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
     changed: 'Another timeline is open now. Check the settings and try again.',
     write: 'Resolve couldn\'t save that look.',
