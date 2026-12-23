@@ -27,7 +27,10 @@ app.whenReady().then(async () => {
             await wait(1500);
             log(`read: ${await status()}`);
         }
-        log(`fonts: ${await run('dispatchEvent(new Event("pointerdown")), new Promise((done) => setTimeout(() => done(document.getElementById("font").options.length), 2000))')}`);
+        await run('dispatchEvent(new Event("pointerdown"))');
+        log(`fonts on this computer: ${await run('queryLocalFonts().then((fonts) => fonts.length, (error) => error.message)')}`);
+        await wait(500);
+        log(`fonts in the list: ${await run('document.getElementById("font").options.length')}`);
         await picture('window');
         for (const { output, highlight, animation } of [
             { output: 'clips', highlight: true, animation: 'Snikky Snake' },
