@@ -57,7 +57,7 @@ child.on('close', () => {
     if (!program) process.exit();
     // It makes this folder when it has started.
     const looks = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'Library/Application Support'), 'QuickCaptions Looks');
-    fs.rmSync(looks, { recursive: true, force: true });
+    assert.ok(!fs.existsSync(looks), 'There are saved looks here, so this part only runs on a fresh computer');
     const app = spawn(program, { stdio: 'inherit' });
     app.on('exit', (code) => assert.fail(`The app closed by itself: ${code}`));
     setTimeout(() => {
