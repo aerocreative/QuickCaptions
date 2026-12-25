@@ -27,6 +27,7 @@ const graphemes = new Intl.Segmenter();
 const lengthOf = (text) => (/^[ -~\n]*$/.test(text) ? text.length : [...graphemes.segment(text)].length);
 
 function cleanWords(text, { removed, letterCase }) {
+    text = text.replace(/\{\\[^}]*\}/g, ''); // placing codes from some subtitle files, such as {\an8}
     for (const { name, pattern, leaves = '' } of PUNCTUATION) {
         if (removed.includes(name)) text = text.replace(pattern, leaves);
     }

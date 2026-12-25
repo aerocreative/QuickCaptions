@@ -35,6 +35,10 @@ test('a dash leaves a space, and … is not a period', () => {
     assert.equal(textOf(make([{ text: 'well-known – wait… COVID-19—yes', from: 0, to: 10 }], { removed: ['Periods', 'Dashes'], limit: 42 })[0]), 'well known wait… COVID 19 yes');
 });
 
+test('leaves out placing codes from subtitle files', () => {
+    assert.equal(textOf(make([{ text: '{\\an8}Up {here}', from: 0, to: 10 }])[0]), 'Up {here}');
+});
+
 test('numbers stay the same number', () => {
     const removed = ['Periods', 'Commas', 'Colons', 'Dashes'];
     assert.equal(textOf(make([{ text: 'At 10:30: $3.50, -5, .5, 1,000 or 555-1234.', from: 0, to: 10 }], { removed, limit: 60 })[0]), 'At 10:30 $3.50 -5 .5 1,000 or 555-1234');

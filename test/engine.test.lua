@@ -100,7 +100,8 @@ local function newWorld(options)
         return new
     end
     function timeline:DeleteClips(items) world.deleted = #items end
-    function timeline:CreateSubtitlesFromAudio() assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
+    function timeline:GetMediaPoolItem() return { ClearTranscription = function() world.cleared = true end } end
+    function timeline:CreateSubtitlesFromAudio() assert(world.cleared, "a transcript stops Resolve from making subtitles"); assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
     function timeline:GetItemListInTrack(kind, i) if kind == "video" then return world.video[i].items end return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
     local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }

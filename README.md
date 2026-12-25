@@ -46,7 +46,7 @@ To check the file first, open Terminal and type `shasum -a 256 ~/Downloads/Quick
 1. Open your timeline.
 2. Go to **Workspace > Workflow Integrations > QuickCaptions**.
 3. Pick a look, an animation, a position and how many characters fit on a line. For a height of your own, drag the caption on the example screen, or click where you want it.
-4. Click the yellow button. It says **Generate captions** when the timeline has none, and Resolve then makes subtitles from the audio first, which can take a few minutes. It says **Apply animations** when captions are already there. Once it says it's making captions, you can close the window and it finishes on its own.
+4. Click the yellow button. It says **Generate captions** when the timeline has none, and Resolve then makes subtitles from the audio first, which can take a few minutes and replaces the timeline's own transcript. It says **Apply animations** when captions are already there. Once it says it's making captions, you can close the window and it finishes on its own.
 
 The buttons above the example screen switch between Reels, TikTok and Shorts, so you can check that nothing covers your captions. They only change the example.
 
