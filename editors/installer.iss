@@ -56,3 +56,26 @@ function IsUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:update|0}') = '1';
 end;
+
+// The app that started an update is still closing. Windows keeps its program locked until every part of it is gone.
+function InitializeSetup: Boolean;
+var
+  Exe: String;
+  Tries: Integer;
+  Free: Boolean;
+begin
+  Result := True;
+  Exe := ExpandConstant('{localappdata}\Programs\{#App}\{#App}.exe');
+  Free := not IsUpdate or not FileExists(Exe);
+  Tries := 0;
+  while not Free and (Tries < 60) do
+  begin
+    try
+      TFileStream.Create(Exe, fmOpenReadWrite or fmShareExclusive).Free;
+      Free := True;
+    except
+      Sleep(250);
+      Tries := Tries + 1;
+    end;
+  end;
+end;

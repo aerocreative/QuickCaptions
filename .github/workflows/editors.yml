@@ -79,7 +79,6 @@ jobs:
           "$((Get-FileHash dist\$file -Algorithm SHA256).Hash.ToLower())  $file" | Tee-Object "dist\$file.sha256"
           "NAME=$name" >> $env:GITHUB_ENV
       - name: Install, use, update and uninstall it
-        continue-on-error: true # for now, to read the log
         run: |
           $app = "$env:LOCALAPPDATA\Programs\QuickCaptions for $env:NAME"
           function Run($exe) {
@@ -113,7 +112,7 @@ jobs:
           $begun = Get-Date
           $update = Start-Process $setup -PassThru -ArgumentList "/SILENT", "/NORESTART", "/update=1", "/link=C:\nowhere", "/LOG=update.log"
           $null = $update.Handle # without this, ExitCode stays empty
-          Start-Sleep 1
+          Start-Sleep 3
           Stop-Process $old -Force
           if (-not $update.WaitForExit(60000)) { Get-Content update.log; throw "The update never finished" }
           if ($update.ExitCode) { throw "The update from the app failed" }
