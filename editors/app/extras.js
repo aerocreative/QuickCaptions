@@ -67,7 +67,9 @@ function drawExtras() {
     $('output-help').textContent = settings.output === 'text' ? EDITOR.limits
         : 'Every animation works. To change a word or the look, change it here and generate again.';
     $('open-srt').disabled = busy || !timeline || Boolean(timeline.problem);
-    $('add-on').hidden = !EDITOR.addOn || !(timeline?.problem === 'connect' || timeline?.outdated);
+    $('add-on').hidden = !EDITOR.addOn || !(timeline?.problem === 'connect' || (timeline?.outdated && !timeline.updated));
+    $('add-on-note').hidden = !timeline?.outdated || !timeline.updated;
+    $('add-on-note').textContent = EDITOR.addOn?.updated ?? '';
     $('add-on-title').textContent = timeline?.outdated ? 'New version' : 'First time?';
     $('get-add-on').textContent = EDITOR.addOn?.[timeline?.outdated ? 'update' : 'button'];
     if (!busy) drawing = false;

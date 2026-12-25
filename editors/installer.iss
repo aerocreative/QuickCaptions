@@ -44,7 +44,15 @@ Name: "{autoprograms}\{#App}"; Filename: "{app}\{#App}.exe"
 
 [Run]
 Filename: "{app}\{#App}.exe"; Description: "Open {#App}"; Flags: nowait postinstall skipifsilent
+; After an update that the app started itself. Blender's add-on is still listening in the same folder.
+Filename: "{app}\{#App}.exe"; Parameters: """--link={param:link}"""; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 ; The window's browser cache. Looks and presets are in "QuickCaptions Looks" and stay there.
 Type: filesandordirs; Name: "{userappdata}\{#App}"
+
+[Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;

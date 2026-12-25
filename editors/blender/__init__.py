@@ -3,6 +3,7 @@
 
 They talk through files in a folder that only this user can open. There is no network."""
 
+import functools
 import json
 import math
 import os
@@ -209,6 +210,16 @@ def place(plan):
     return {}
 
 
+def update(zipped):
+    """Swaps this add-on for the one that came with a newer app. The app keeps using the same folder."""
+    global folder
+    name, kept, folder = __package__, folder, None  # without a folder here, switching this one off leaves it alone
+    bpy.ops.extensions.package_install_files(filepath=zipped, repo=name.split(".")[1], enable_on_install=True)
+    new = sys.modules[name]
+    new.folder = kept
+    new.start_listening()
+
+
 def answer(question, data):
     file = os.path.join(folder, "answer.json")
     with open(f"{file}.new", "w", encoding="utf-8") as out:
@@ -237,6 +248,10 @@ def listen():
             answer(ask["ask"], read())
         elif ask.get("name") == "place":
             answer(ask["ask"], place(ask["plan"]))
+        elif ask.get("name") == "update":
+            answer(ask["ask"], {})
+            # Not from in here, because this timer goes away with the add-on.
+            bpy.app.timers.register(functools.partial(update, ask["file"]), first_interval=0.1)
     except Exception as error:
         answer(ask["ask"], {"problem": "error", "detail": str(error)})
     return 0.1

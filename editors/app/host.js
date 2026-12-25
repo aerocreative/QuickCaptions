@@ -7,6 +7,7 @@ const EDITORS = {
         addOn: {
             button: 'Save the add-on to Downloads',
             update: 'Save the new add-on to Downloads',
+            updated: 'The add-on in Blender was updated too.',
             next: 'Drag quickcaptions-blender.zip from Downloads into Blender\'s window and click OK.',
         },
         done: 'on a new channel at the top',
@@ -20,6 +21,7 @@ const EDITORS = {
         addOn: {
             button: 'Add the panel to Premiere',
             update: 'Update the panel in Premiere',
+            updated: 'The panel in Premiere was updated too. Restart Premiere to use the new one.',
             next: 'Creative Cloud asks if you want to install it. After that, restart Premiere and open Window > UXP Plugins > QuickCaptions.',
         },
         done: 'on a new video track at the top',
