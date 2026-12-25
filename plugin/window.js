@@ -46,10 +46,13 @@ function lookFrom(value) {
     return { kind, name, style: (kind === 'look' ? looks[name] : templateLooks[name] ?? KNOWN_TEMPLATES[name]) ?? null };
 }
 
+const inFrame = (height) => spotAt(Math.min(0.975, Math.max(0.025, height)));
+const percentOf = (height) => `${Math.round(height * 1000) / 10}%`;
+
 // Choosing a look also puts the captions where they were when it was saved. They can still be moved after.
 function withPlace(look) {
     const place = lookFrom(look).style?.place;
-    return place ? { look, spot: spotAt(Math.min(0.975, Math.max(0.025, place.height))) } : { look };
+    return place ? { look, spot: inFrame(place.height) } : { look };
 }
 
 const track = () => (timeline?.problem ? null : timeline?.tracks[settings.track] ?? null);
@@ -263,7 +266,7 @@ function draw() {
     $('remove-all').textContent = settings.removed.length === PUNCTUATION.length ? 'None' : 'All';
     for (const spot of $('spots').querySelectorAll('input')) spot.checked = spot.value === settings.spot;
     const custom = !(settings.spot in SPOTS);
-    const percent = `${Math.round(heightOf(settings.spot) * 1000) / 10}%`;
+    const percent = percentOf(heightOf(settings.spot));
     $('height').value = heightOf(settings.spot);
     $('height').classList.toggle('custom', custom);
     $('height').ariaValueText = `${percent} from the bottom`;
@@ -443,13 +446,30 @@ function askName({ title, name = '', taken }) {
     });
 }
 
+// Offers the height the text really has in Resolve, because someone may have moved it there by hand.
 async function savePreset() {
+    let asking = true;
+    const found = (busy ? undefined : quick.height?.())?.then(({ height }) => {
+        const spot = height === undefined ? settings.spot : inFrame(height);
+        if (spot === settings.spot) return null;
+        if (asking) {
+            $('naming-height').lastElementChild.textContent = `Use the height of the text on the timeline, ${percentOf(heightOf(spot))} from the bottom`;
+            $('use-height').checked = true;
+            $('naming-height').hidden = false;
+        }
+        return spot;
+    });
     const name = await askName({ title: 'Save this setup as a preset', name: currentPreset(), taken: (asked) => Object.hasOwn(presets, asked) });
+    asking = false;
+    const seen = found && !$('naming-height').hidden;
+    if (seen) $('naming-height').hidden = true;
     if (!name) return;
+    const spot = seen && !$('use-height').checked ? null : await found;
+    if (spot) change({ spot });
     presets = { ...presets, [name]: setup() };
     await quick.keepPresets(presets);
     draw();
-    say(`Saved ${name}`);
+    say(spot ? `Saved ${name} with the height of the text on the timeline.` : `Saved ${name}`);
 }
 
 async function deletePreset() {

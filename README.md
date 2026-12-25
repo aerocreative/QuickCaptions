@@ -73,7 +73,7 @@ It's now in the list in every project. Your looks are files in this folder:
 
 Delete a file there to remove a look, or give it to someone else to put in their own folder. A look file can only hold settings. QuickCaptions won't use one that has code in it.
 
-**Preset**, at the top of the window, saves everything in the window except the subtitle track and the app in the example.
+**Preset**, at the top of the window, saves everything in the window except the subtitle track and the app in the example. If you've moved a caption in Resolve, park the playhead on it before you click **Save**. The preset then keeps that height. Clear the checkbox if you'd rather keep the height in the window.
 
 If you have title templates in a media pool bin called "Snap Captions", they show up in the list too. None come with QuickCaptions.
 

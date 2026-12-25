@@ -320,7 +320,7 @@ end
 
 -- The size and place of the text as you see it, with the clip's own zoom and position counted in.
 -- shortcut: goes by the middle of the text, so text lined up by its top or side is a little off. Use its box if that comes up.
-local function addPlace(look, item, text, timeline)
+local function placeOf(item, text, timeline)
     local last = item:GetDuration() - 1 -- an animation has settled by then
     local center = text:GetInput("Center", last)
     local place = {}
@@ -328,8 +328,24 @@ local function addPlace(look, item, text, timeline)
         local zoom, shift = item:GetProperty(axis[1]) or 1, item:GetProperty(axis[2]) or 0
         place[i] = 0.5 + (center[i] - 0.5) * zoom + shift / timeline:GetSetting("timelineResolution" .. axis[3])
     end
-    look.Center = { __ctor = "Input", Value = place }
-    look.Size = { __ctor = "Input", Value = text:GetInput("Size", last) * (item:GetProperty("ZoomX") or 1) }
+    return place, text:GetInput("Size", last) * (item:GetProperty("ZoomX") or 1)
+end
+
+-- How high the text on the timeline is, also after someone moved it by hand. The caption under the playhead comes
+-- first, then any other Text+ there, then the first caption.
+function jobs.height()
+    local _, _, timeline = open()
+    local at = toFrame(timeline:GetCurrentTimecode(), clockOf(timeline))
+    local under, first
+    for _, track in ipairs(captionTracks(timeline)) do
+        for _, item in ipairs(track.ours) do
+            first = first or item
+            if item:GetStart() <= at and at < item:GetEnd() then under = item end
+        end
+    end
+    local current = timeline:GetCurrentVideoItem()
+    local item = under or (current and firstText(current) and current) or first
+    return { height = item and placeOf(item, firstText(item), timeline)[2] }
 end
 
 function jobs.save(job)
@@ -338,7 +354,10 @@ function jobs.save(job)
     local text = item and firstText(item)
     if not text then stop("park") end
     local look = lookIn(text:SaveSettings())
-    if look then addPlace(look, item, text, timeline) end
+    if look then
+        local place, size = placeOf(item, text, timeline)
+        look.Center, look.Size = { __ctor = "Input", Value = place }, { __ctor = "Input", Value = size }
+    end
     if not look or not bmd.writefile(job.file, settingsFor("Look", look)) then stop("write") end
     return { saved = true }
 end

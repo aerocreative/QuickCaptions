@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('quick', {
     keepSettings: ask('keep-settings'),
     keepPresets: ask('keep-presets'),
     saveLook: ask('save-look'),
+    height: ask('height'),
     subtitle: ask('subtitle'),
     listen: ask('listen'),
     generate: ask('generate'),
