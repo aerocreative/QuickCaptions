@@ -137,7 +137,10 @@ test('every editor gets an app with all the files its window asks for', (t) => {
     for (const editor of Object.keys(EDITORS)) {
         const out = path.join(folder, editor);
         build(editor, out);
-        assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'package.json'))).editor, editor);
+        const { editor: made, updates } = JSON.parse(fs.readFileSync(path.join(out, 'package.json')));
+        assert.equal(made, editor);
+        // The names that the releases and their installers have.
+        assert.deepEqual(updates, { prefix: `${editor}-v`, file: `QuickCaptions-${EDITORS[editor]}-Setup.exe` });
         for (const page of ['index.html', 'stage.html']) {
             for (const [, file] of fs.readFileSync(path.join(out, page), 'utf8').matchAll(/(?:src|href)="([^"#]+)"/g)) assert.ok(fs.existsSync(path.join(out, file)), file);
         }

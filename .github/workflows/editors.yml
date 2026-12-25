@@ -105,6 +105,23 @@ jobs:
           if (Run $setup) { throw "The update failed" }
           Check-Files
           if (Test-Path "$app\resources\app\gone.js") { throw "A file from the older version is still there" }
+          # The way the app updates itself: it's still closing when the installer starts, and it has to open again.
+          $exe = "$app\QuickCaptions for $env:NAME.exe"
+          $old = Start-Process $exe -PassThru
+          Start-Sleep 5
+          $begun = Get-Date
+          $update = Start-Process $setup -PassThru -ArgumentList "/SILENT", "/NORESTART", "/update=1", "/link=C:\nowhere"
+          $null = $update.Handle # without this, ExitCode stays empty
+          Start-Sleep 1
+          Stop-Process $old -Force
+          if (-not $update.WaitForExit(120000)) { throw "The update never finished" }
+          if ($update.ExitCode) { throw "The update from the app failed" }
+          Check-Files
+          Start-Sleep 5
+          $new = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -match "--link=" -and $_.CreationDate -gt $begun }
+          if (-not $new) { throw "The app did not open again after the update" }
+          Get-Process | Where-Object Path -eq $exe | Stop-Process -Force
+          Start-Sleep 2
           if (Run "$app\unins000.exe") { throw "The uninstall failed" }
           Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
           if (Test-Path $app) { throw "The uninstall left files behind" }

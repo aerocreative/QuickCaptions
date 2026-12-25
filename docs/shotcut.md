@@ -54,7 +54,9 @@ Open **Change the look** to pick a font, size, color, outline, shadow and a box 
 
 ## Update it
 
-Run the new installer over the old one.
+From version 1.0.1, QuickCaptions looks on GitHub for a newer version each time you open it. If there is one, it asks first. On Windows, click **Install** and it downloads the installer, checks it against GitHub's checksum, installs it and opens again. On a Mac it opens the download page. **Skip this version** stops it from asking until the next one. The check sends nothing about you or your project.
+
+You can also run the newer installer yourself, which you need to do once if you have version 1.0.0.
 
 ## Remove it
 

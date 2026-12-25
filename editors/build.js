@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const EDITORS = { blender: 'Blender', premiere: 'Premiere', shotcut: 'Shotcut' };
-const SHARED = ['animations.js', 'captions.js', 'drawing.js', 'window.js', 'window.css', 'open-sans.woff2', 'reels.png', 'shorts.png', 'tiktok.png', 'font-licenses.txt'];
+const SHARED = ['animations.js', 'captions.js', 'drawing.js', 'update.js', 'window.js', 'window.css', 'open-sans.woff2', 'reels.png', 'shorts.png', 'tiktok.png', 'font-licenses.txt'];
 const VERSION = '1.0.1';
 
 function build(editor, out) {
@@ -15,7 +15,11 @@ function build(editor, out) {
     for (const file of SHARED) fs.copyFileSync(path.join(root, 'plugin', file), path.join(out, file));
     fs.cpSync(path.join(root, 'fonts'), path.join(out, 'fonts'), { recursive: true });
     const name = `QuickCaptions for ${EDITORS[editor]}`;
-    fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify({ name: `quickcaptions-${editor}`, productName: name, version: VERSION, main: 'main.js', editor }, null, 4));
+    fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify({
+        name: `quickcaptions-${editor}`, productName: name, version: VERSION, main: 'main.js', editor,
+        repository: 'aerocreative/QuickCaptions',
+        updates: { prefix: `${editor}-v`, file: `QuickCaptions-${EDITORS[editor]}-Setup.exe` },
+    }, null, 4));
 }
 
 module.exports = { EDITORS, VERSION, build };

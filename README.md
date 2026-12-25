@@ -120,7 +120,7 @@ There's nothing to compile. Resolve runs the files in `plugin/` as they are. The
 | `update.js` | Finds and installs a newer version |
 | `store.js` | Looks, presets and settings on disk |
 
-The versions for the other editors are in `editors/`. They use the same window, caption rules and animations, and come with Electron, which Resolve has built in. Nothing in them uses the internet either.
+The versions for the other editors are in `editors/`. They use the same window, caption rules and animations, and come with Electron, which Resolve has built in. They use the same check for a newer version, and nothing else in them uses the internet.
 
 | Folder | What's in it |
 |---|---|

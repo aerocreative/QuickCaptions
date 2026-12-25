@@ -1,7 +1,7 @@
 // The app for Blender, Premiere and Shotcut. It opens the window, draws the caption video and has the editor
-// place it. Which editor this copy is for is in package.json. It never uses the network.
+// place it. Which editor this copy is for is in package.json. Only update.js uses the internet.
 const { app, BrowserWindow, dialog, ipcMain, screen, session, shell } = require('electron');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openLooks } = require('./looks.js');
@@ -10,7 +10,8 @@ const { film } = require('./film.js');
 const { decodeSrt, readSrt, writeSrt } = require('./srt.js');
 const { cutWords } = require('./words.js');
 const shotcut = require('./shotcut.js');
-const { editor, productName, version } = require('./package.json');
+const { offerUpdate } = require('./update.js');
+const { editor, productName, repository, updates, version } = require('./package.json');
 
 const MAC = process.platform === 'darwin';
 const BIGGEST_SRT = 5_000_000;
@@ -246,6 +247,31 @@ function answerWindow(host, store) {
     }));
 }
 
+// ------------------------------------------------------------------ newer versions
+
+// Windows locks a running program, so this app closes and the installer opens the new one, listening in the same folder.
+function install(file) {
+    return new Promise((done, fail) => {
+        const installer = spawn(file, ['/SILENT', '/NORESTART', '/update=1', `/link=${linkFolder}`], { detached: true, stdio: 'ignore' });
+        installer.on('error', fail);
+        installer.on('spawn', () => {
+            installer.unref();
+            done();
+            app.quit();
+        });
+    });
+}
+
+// An installer can't delete itself, so the version that it installed does. It may still be closing by then.
+function removeInstallers() {
+    const temp = app.getPath('temp');
+    for (const name of fs.readdirSync(temp)) {
+        const folder = path.join(temp, name);
+        if (!/^quickcaptions-\w{6}$/.test(name) || !fs.existsSync(path.join(folder, updates.file))) continue;
+        fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 }, () => {});
+    }
+}
+
 // ------------------------------------------------------------------ the window
 
 // Where the window was last time, as long as the middle of its title bar is still on a screen.
@@ -279,6 +305,10 @@ function openWindow(store) {
         event.preventDefault();
         closing = true;
         window.hide();
+    });
+    window.webContents.once('did-finish-load', () => {
+        removeInstallers();
+        offerUpdate(window, { name: productName, repo: repository, ...updates, version }, { busy: () => running > 0, install });
     });
     window.loadFile(path.join(__dirname, 'index.html'));
 }
