@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 
 const APP = 'QuickCaptions for Premiere';
+const VERSION = '1.0.1'; // the app offers an update when it has another one
 const NAME = 'QuickCaptions'; // of the track and the bin
 const SECOND = 254016000000; // in Premiere's ticks
 const { TrackItemType, MediaType } = ppro.Constants;
@@ -40,13 +41,14 @@ async function wordsOf(item) {
 }
 
 // The words of one audio track where they are in the sequence, in frames.
-async function wordsOn(track, timebase) {
+async function wordsOn(track, timebase, wordsIn) {
     const heard = [];
     for (const item of track.getTrackItems(CLIP, false)) {
         if (await item.isDisabled()) continue;
-        const words = await wordsOf(await item.getProjectItem().catch(() => null));
+        const words = await wordsIn(await item.getProjectItem().catch(() => null));
         if (!words.length || await item.isSpeedReversed()) continue;
-        const [start, first, last, speed] = [(await item.getStartTime()).seconds, (await item.getInPoint()).seconds, (await item.getOutPoint()).seconds, await item.getSpeed() || 1];
+        const [{ seconds: start }, { seconds: first }, { seconds: last }, given] = await Promise.all([item.getStartTime(), item.getInPoint(), item.getOutPoint(), item.getSpeed()]);
+        const speed = given || 1;
         const toFrame = (time) => Math.round((start + (Math.min(last, Math.max(first, time)) - first) / speed) * SECOND / timebase);
         for (const { text, start: from, end: to, type } of words) {
             if ((from + to) / 2 >= first && (from + to) / 2 < last) heard.push({ text, from: toFrame(from), to: toFrame(to), type });
@@ -67,16 +69,23 @@ async function read() {
     const { project, sequence, timebase } = now;
     const { width, height } = await sequence.getFrameSize();
     const tracks = [];
+    // A file is often cut into hundreds of clips. Its transcript is only asked for once.
+    const asked = new Map();
+    const wordsIn = (item) => {
+        const id = item?.getId();
+        if (!asked.has(id)) asked.set(id, wordsOf(item));
+        return asked.get(id);
+    };
     for (let i = 0; i < await sequence.getAudioTrackCount(); i++) {
         const track = await sequence.getAudioTrack(i);
-        const words = await wordsOn(track, timebase);
+        const words = await wordsOn(track, timebase, wordsIn);
         if (words.length) tracks.push({ name: track.name || `Audio ${i + 1}`, on: !await track.isMuted(), words });
     }
     const [from, to, end] = [await sequence.getInPoint(), await sequence.getOutPoint(), await sequence.getEndTime()].map((time) => Math.round(time.ticksNumber / timebase));
     const part = from >= 0 && to > from && (from > 0 || to < end);
     const same = divisor(SECOND, timebase);
     return {
-        id: String(sequence.guid), name: sequence.name, folder: project.path.replace(/[\\/][^\\/]*$/, ''),
+        version: VERSION, id: String(sequence.guid), name: sequence.name, folder: project.path.replace(/[\\/][^\\/]*$/, ''),
         width, height, rate: [SECOND / same, timebase / same], start: 0, range: part ? { from, to } : null, tracks,
     };
 }
@@ -148,8 +157,11 @@ async function placeClips({ project, sequence, timebase }, item, captions, progr
 }
 
 async function place({ timeline, file, captions }, progress) {
-    const now = await current();
-    if (!now || String(now.sequence.guid) !== timeline) return { problem: 'changed' };
+    // Someone may have gone on in another sequence while the video was being made.
+    const project = await ppro.Project.getActiveProject();
+    const sequence = (await project?.getSequences())?.find(({ guid }) => String(guid) === timeline);
+    if (!sequence) return { problem: 'changed' };
+    const now = { project, sequence, timebase: Number(await sequence.getTimebase()) };
     const { folder, item } = await importFile(now.project, file);
     if (!item) return { problem: 'place' };
     if (!captions.length) return {}; // an .srt only goes in the project

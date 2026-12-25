@@ -31,6 +31,8 @@ Then add the panel to Premiere:
 3. Pick a look, an animation, a position and how many characters fit on a line.
 4. Click **Generate captions**.
 
+Drawing the video can take a while on a long sequence. You can keep working in Premiere meanwhile, or click **Cancel**.
+
 To caption only part of the sequence, set In and Out first.
 
 ## Where the words come from
@@ -54,6 +56,10 @@ The video is in a folder called QuickCaptions next to your project. Keep that fo
 ## Change the look
 
 Open **Change the look** to pick a font, size, color, outline, shadow and a box behind the text. The list has every font on your computer once you've clicked in the window. **Save** keeps the look under a name. The Blender, Premiere and Shotcut versions share saved looks and presets. The ones in Resolve are separate.
+
+## Update it
+
+Run the new installer over the old one. When you open QuickCaptions after that, click **Update the panel in Premiere**, agree in Creative Cloud and restart Premiere.
 
 ## Remove it
 

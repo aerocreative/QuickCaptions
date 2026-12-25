@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const EDITORS = { blender: 'Blender', premiere: 'Premiere', shotcut: 'Shotcut' };
 const SHARED = ['animations.js', 'captions.js', 'drawing.js', 'window.js', 'window.css', 'open-sans.woff2', 'reels.png', 'shorts.png', 'tiktok.png', 'font-licenses.txt'];
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 function build(editor, out) {
     if (!EDITORS[editor]) throw new Error(`Pick one of ${Object.keys(EDITORS).join(', ')}`);

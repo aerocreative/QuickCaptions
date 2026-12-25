@@ -6,6 +6,7 @@ const EDITORS = {
         empty: 'There are no words yet. Open a subtitle file (.srt), or add Text strips in Blender.',
         addOn: {
             button: 'Save the add-on to Downloads',
+            update: 'Save the new add-on to Downloads',
             next: 'Drag quickcaptions-blender.zip from Downloads into Blender\'s window and click OK.',
         },
         done: 'on a new channel at the top',
@@ -18,6 +19,7 @@ const EDITORS = {
         empty: 'There are no words yet. In Premiere, transcribe your clips in the Text panel, or open a subtitle file (.srt) here.',
         addOn: {
             button: 'Add the panel to Premiere',
+            update: 'Update the panel in Premiere',
             next: 'Creative Cloud asks if you want to install it. After that, restart Premiere and open Window > UXP Plugins > QuickCaptions.',
         },
         done: 'on a new video track at the top',
@@ -47,6 +49,8 @@ const HOST = {
         full: 'There\'s no room for another channel in Blender. Its limit is 128.',
         place: `${EDITOR.name} wouldn't put the captions on the timeline, so nothing was changed.`,
         speech: EDITOR.empty,
+        cancelled: 'Cancelled. Nothing was changed.',
+        shotcut: 'Shotcut didn\'t open. Start it and open the project from there.',
     },
     stopped: (detail) => `QuickCaptions stopped with an error: ${detail}`,
     plain: { name: 'Custom', style: () => settings.style },
@@ -59,9 +63,12 @@ const HOST = {
         some: (estimated, all) => `Word timing is estimated in ${estimated} of ${all} captions.`,
     },
     again: 'Generate captions',
-    made: (captions, number, fresh, answer) => (settings.output === 'text' && quick.editor === 'premiere'
-        ? `Done. ${captions} ${number === 1 ? 'is' : 'are'} in the Project panel. Drag "${fileName(answer.file)}" to the timeline.`
-        : `Done. ${captions} ${number === 1 ? 'is' : 'are'} ${EDITOR.done}.${quick.editor === 'shotcut' ? ` Open "${fileName(answer.file)}" in Shotcut.` : ''}`),
+    made: (captions, number, fresh, answer) => {
+        $('open-made').hidden = quick.editor !== 'shotcut';
+        const are = `Done. ${captions} ${number === 1 ? 'is' : 'are'}`;
+        if (settings.output === 'text' && quick.editor === 'premiere') return `${are} in the Project panel. Drag "${fileName(answer.file)}" to the timeline.`;
+        return `${are} ${EDITOR.done}${quick.editor === 'shotcut' ? `: "${fileName(answer.file)}"` : ''}.`;
+    },
     saveTitle: 'Save this look',
     look: (name) => ({ name, style: { ...lookFrom(settings.look).style, place: { across: 0.5, height: heightOf(settings.spot) } } }),
     job: (captions) => editorJob(captions),

@@ -1,15 +1,15 @@
 // The app for Blender, Premiere and Shotcut. It opens the window, draws the caption video and has the editor
 // place it. Which editor this copy is for is in package.json. It never uses the network.
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openLooks } = require('./looks.js');
 const { openLink } = require('./link.js');
 const { film } = require('./film.js');
-const { readSrt, writeSrt } = require('./srt.js');
+const { decodeSrt, readSrt, writeSrt } = require('./srt.js');
 const { cutWords } = require('./words.js');
 const shotcut = require('./shotcut.js');
-const { editor, productName } = require('./package.json');
+const { editor, productName, version } = require('./package.json');
 
 const MAC = process.platform === 'darwin';
 const BIGGEST_SRT = 5_000_000;
@@ -43,7 +43,11 @@ const plainName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().re
 function linked(findFolder) {
     const ask = openLink(findFolder);
     return {
-        read: () => ask('read'),
+        async read() {
+            const { version: theirs, ...timeline } = await ask('read');
+            // The part inside the editor isn't updated along with the app. The first version didn't say which it is.
+            return timeline.problem ? timeline : { ...timeline, outdated: theirs !== version };
+        },
         place: (plan, onProgress) => ask('place', { plan }, { timeout: 60_000, onProgress }),
     };
 }
@@ -101,6 +105,8 @@ function answerWindow(host, store) {
     const srt = new Map(); // timeline: { name, text }, opened by hand
     let now = null; // the timeline as it was read last
     let heard = []; // the timing of the words on each of its tracks, where the editor knows it
+    let stopped = false; // Cancel was clicked
+    let copy; // the last project made for Shotcut
 
     const job = (work) => async (event, ...given) => {
         running++;
@@ -116,7 +122,20 @@ function answerWindow(host, store) {
     };
 
     ipcMain.handle('load', () => store.load());
-    ipcMain.handle('keep-settings', (_, settings) => store.keepSettings(settings));
+    // Dragging a slider changes the settings many times a second.
+    let unsaved = null;
+    let saving;
+    const saveSettings = () => {
+        clearTimeout(saving);
+        if (unsaved) store.keepSettings(unsaved);
+        unsaved = null;
+    };
+    ipcMain.handle('keep-settings', (_, settings) => {
+        unsaved = settings;
+        clearTimeout(saving);
+        saving = setTimeout(saveSettings, 300);
+    });
+    app.on('before-quit', saveSettings);
     ipcMain.handle('keep-presets', (_, presets) => store.keepPresets(presets));
     ipcMain.handle('save-look', (_, { name, style }) => {
         store.keepLook(name, style);
@@ -148,7 +167,7 @@ function answerWindow(host, store) {
         });
         if (!file) return {};
         if (fs.statSync(file).size > BIGGEST_SRT) return { problem: 'srt' };
-        const text = fs.readFileSync(file, 'utf8');
+        const text = decodeSrt(fs.readFileSync(file));
         if (!readSrt(text, now.rate).length) return { problem: 'srt' };
         srt.set(now.id, { name: path.basename(file), text });
         return { opened: true };
@@ -166,15 +185,24 @@ function answerWindow(host, store) {
         return {};
     });
 
+    ipcMain.handle('cancel', () => { stopped = true; });
+    ipcMain.handle('open-made', async () => (await shell.openPath(copy) ? { problem: 'shotcut' } : {}));
     ipcMain.handle('generate', job(async (report, { output, style, em, line, captions, across, height, highlight, track, font }) => {
         const { rate, width, height: tall, id, start } = now;
         const scene = { style, width, height: tall, across, up: height, highlight };
         const place = async (plan) => host.place({ ...plan, timeline: id, track }, plan.file ? undefined : report);
         let file;
         let answer;
+        stopped = false;
         if (output === 'clips') {
             file = unused(folderFor(now), `${plainName(now.name)} captions`, '.mov');
-            const starts = await film(file, { scene, rate, captions }, report);
+            let starts;
+            try {
+                starts = await film(file, { scene, rate, captions }, report, () => stopped);
+            } catch (error) {
+                if (stopped) return { problem: 'cancelled' };
+                throw error;
+            }
             const placed = captions.map(({ from, to, text }, i) => ({ from, to, text, at: starts[i] }));
             const frames = captions.reduce((sum, { from, to }) => sum + to - from, 0);
             try {
@@ -182,7 +210,7 @@ function answerWindow(host, store) {
             } catch (error) {
                 answer = { problem: 'error', detail: error.message };
             }
-            if (answer.problem) fs.rmSync(file, { force: true });
+            if (answer.problem && !answer.taken) fs.rmSync(file, { force: true });
         } else if (editor === 'premiere') {
             file = unused(folderFor(now), `${plainName(now.name)} captions`, '.srt');
             fs.writeFileSync(file, writeSrt(captions, rate, start), { flag: 'wx' });
@@ -194,7 +222,9 @@ function answerWindow(host, store) {
                 if (font.data) fs.writeFileSync(fontFile, font.data);
             }
             answer = await place({ captions, text: { style, em, line, scene, fontFile } });
+            if (font?.data && !answer.taken) fs.rmSync(fontFile, { force: true }); // it's inside the project now
         }
+        if (editor === 'shotcut' && !answer.problem) copy = answer.file;
         return { made: captions.length, file, ...answer };
     }));
 }
@@ -202,8 +232,9 @@ function answerWindow(host, store) {
 // ------------------------------------------------------------------ the window
 
 function openWindow() {
+    const room = screen.getPrimaryDisplay().workAreaSize;
     window = new BrowserWindow({
-        width: 840, height: 840, minWidth: 400, minHeight: 400, useContentSize: true,
+        width: 840, height: Math.min(840, room.height - 40), // 40 for the title bar minWidth: 400, minHeight: 400, useContentSize: true,
         title: productName, backgroundColor: '#1b1b1f',
         // Otherwise it disappears behind the editor as soon as someone clicks there.
         alwaysOnTop: editor !== 'shotcut',
@@ -236,6 +267,7 @@ if (!app.requestSingleInstanceLock()) {
         closing = false;
         window.show();
         window.focus();
+        window.webContents.send('reopened');
     });
     app.whenReady().then(() => {
         const inside = session.defaultSession;

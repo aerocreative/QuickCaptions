@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { readSrt, writeSrt } = require('../editors/app/srt.js');
+const { decodeSrt, readSrt, writeSrt } = require('../editors/app/srt.js');
 const { cutWords } = require('../editors/app/words.js');
 const { openMov } = require('../editors/app/mov.js');
 const { openLooks, checkStyle, DEFAULT_STYLE } = require('../editors/app/looks.js');
@@ -24,6 +24,11 @@ test('subtitle files: messy ones are read, and writing one gives the same frames
     assert.deepEqual(readSrt(messy, [25, 1]).map(({ text, from, to }) => [text.split('\n')[0], from, to]), [['Hello', 25, 63], ['2 < 3', 113, 125]]);
     const captions = Array.from({ length: 500 }, (_, i) => ({ text: `Caption ${i}`, from: 7 + i * 41, to: 7 + i * 41 + 40 }));
     assert.deepEqual(readSrt(writeSrt(captions, NTSC, 7), NTSC, 7), captions);
+});
+
+test('subtitle files that are not UTF-8 keep their letters', () => {
+    const said = 'Café, déjà vu';
+    for (const bytes of [Buffer.from(said), Buffer.from(`\uFEFF${said}`, 'utf16le'), Buffer.from(`\uFEFF${said}`, 'utf16le').swap16(), Buffer.from(said, 'latin1')]) assert.equal(decodeSrt(bytes), said);
 });
 
 test('a transcript is cut at pauses, ends of sentences and long lines', () => {
@@ -71,15 +76,19 @@ test('the app and an editor find each other through a folder', async (t) => {
     const answers = await Promise.all([ask('read'), ask('place', { plan: 1 })]);
     assert.deepEqual(answers, [{ id: 'the timeline', name: 'read' }, { id: 'the timeline', name: 'place', plan: 1 }]);
     clearInterval(editor);
-    assert.deepEqual(await ask('read', {}, { timeout: 100 }), { problem: 'connect' });
+    assert.deepEqual(await ask('read', {}, { timeout: 100 }), { problem: 'connect', taken: false });
+    // An editor that took the question may still be using the video, so the app has to know.
+    const late = ask('place', {}, { timeout: 200 });
+    setTimeout(() => fs.rmSync(path.join(folder, 'ask.json')), 50);
+    assert.deepEqual(await late, { problem: 'connect', taken: true });
     assert.deepEqual(await openLink(() => undefined)('read'), { problem: 'connect' });
 });
 
 test('a caption video never replaces a file, and a cancelled one is gone', (t) => {
     const file = path.join(temporary(t), 'a.mov');
     const video = openMov(file, { width: 2, height: 2, rate: NTSC });
-    video.add(Buffer.from('picture'), 3);
-    video.finish();
+    // Four hours at 30 frames a second.
+    video.finish([[video.add(Buffer.from('picture')), 432_000]]);
     const made = fs.readFileSync(file);
     assert.ok(made.includes('ftyp') && made.includes('moov'));
     assert.throws(() => openMov(file, { width: 2, height: 2, rate: NTSC }));
@@ -119,6 +128,8 @@ test('the add-on and the panel have the same version as the app', () => {
     const read = (file) => fs.readFileSync(path.join(__dirname, '../editors', file), 'utf8');
     assert.equal(read('blender/blender_manifest.toml').match(/^version = "(.*)"/m)[1], VERSION);
     assert.equal(JSON.parse(read('premiere/manifest.json')).version, VERSION);
+    assert.equal(read('blender/__init__.py').match(/^VERSION = "(.*?)"/m)[1], VERSION);
+    assert.equal(read('premiere/panel.js').match(/^const VERSION = '(.*?)'/m)[1], VERSION);
 });
 
 test('every editor gets an app with all the files its window asks for', (t) => {

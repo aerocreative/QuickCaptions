@@ -1,11 +1,14 @@
 // Writes see-through video: a .mov where every frame is a PNG, which Premiere, Blender and Shotcut can all read.
 // A caption stands still most of the time, so each different picture is stored once and the frame list points to
-// it as often as it's shown. That keeps the file small without a frame rate that varies.
+// it as often as it's shown. That keeps the file small without a frame rate that varies. The pictures can be in the
+// file in any order.
 const fs = require('node:fs');
 
 const u16 = (...values) => { const made = Buffer.alloc(2 * values.length); values.forEach((value, i) => made.writeUInt16BE(value, 2 * i)); return made; };
-const u32 = (...values) => { const made = Buffer.alloc(4 * values.length); values.forEach((value, i) => made.writeUInt32BE(value, 4 * i)); return made; };
-const u64 = (value) => { const made = Buffer.alloc(8); made.writeBigUInt64BE(BigInt(value)); return made; };
+// These two take a list, because an hour of frames is more than a function can have as arguments.
+const u32s = (values) => { const made = Buffer.alloc(4 * values.length); values.forEach((value, i) => made.writeUInt32BE(value, 4 * i)); return made; };
+const u64s = (values) => { const made = Buffer.alloc(8 * values.length); values.forEach((value, i) => made.writeBigUInt64BE(BigInt(value), 8 * i)); return made; };
+const u32 = (...values) => u32s(values);
 const text = (value) => Buffer.from(value, 'latin1');
 
 function atom(name, ...parts) {
@@ -27,8 +30,8 @@ function index(frames, { width, height, rate: [scale, step] }) {
                 Buffer.from([3]), text('PNG'), Buffer.alloc(28), u16(32, 0xffff))), // 32 bits: color and see-through
             atom('stts', u32(0, 1, frames.length, step)),
             atom('stsc', u32(0, 1, 1, 1, 1)),
-            atom('stsz', u32(0, 0, frames.length, ...frames.map(({ size }) => size))),
-            atom('co64', u32(0, frames.length), ...frames.map(({ at }) => u64(at)))));
+            atom('stsz', u32(0, 0, frames.length), u32s(frames.map(({ size }) => size))),
+            atom('co64', u32(0, frames.length), u64s(frames.map(({ at }) => at)))));
     return atom('moov',
         atom('mvhd', u32(0, 0, 0, scale, duration, 0x10000), u16(0x100), Buffer.alloc(10), MATRIX, Buffer.alloc(24), u32(2)),
         atom('trak',
@@ -40,27 +43,24 @@ function index(frames, { width, height, rate: [scale, step] }) {
                 media)));
 }
 
-// add(png, times) puts a picture in for that many frames. finish() makes it a video. cancel() removes it.
+// add(png) stores a picture. finish([[picture, times], ...]) makes it a video of those. cancel() removes it.
 function openMov(file, format) {
     const out = fs.openSync(file, 'wx');
     const start = atom('ftyp', text('qt  '), u32(0x200), text('qt  '));
     // The size of the pictures together isn't known yet, so it's filled in at the end.
-    fs.writeSync(out, Buffer.concat([start, u32(1), text('mdat'), u64(0)]));
+    fs.writeSync(out, Buffer.concat([start, u32(1), text('mdat'), u64s([0])]));
     let end = start.length + 16;
-    let last = null;
-    const frames = [];
     return {
-        add(png, times) {
-            if (!last || !png.equals(last.png)) {
-                fs.writeSync(out, png, 0, png.length, end);
-                last = { png, frame: { at: end, size: png.length } };
-                end += png.length;
-            }
-            for (let i = 0; i < times; i++) frames.push(last.frame);
+        add(png) {
+            const picture = { at: end, size: png.length };
+            fs.writeSync(out, png, 0, png.length, end);
+            end += png.length;
+            return picture;
         },
-        finish() {
+        finish(shown) {
+            const frames = shown.flatMap(([picture, times]) => Array(times).fill(picture));
             fs.writeSync(out, index(frames, format), 0, null, end);
-            fs.writeSync(out, u64(end - start.length), 0, 8, start.length + 8);
+            fs.writeSync(out, u64s([end - start.length]), 0, 8, start.length + 8);
             fs.closeSync(out);
         },
         cancel() {

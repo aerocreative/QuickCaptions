@@ -27,7 +27,7 @@
             </div>
             <hr>
             <div class="row" id="add-on" hidden>
-                <span class="name">First time?</span>
+                <span class="name" id="add-on-title"></span>
                 <button id="get-add-on"></button>
             </div>
             <div class="row" id="project" hidden>
@@ -56,6 +56,7 @@
                 <button id="delete-look" title="Delete this look">Delete</button>
             </div>
             <p id="look-help" class="help" hidden></p>
+            <p id="font-help" class="help" hidden></p>
             <details id="style">
                 <summary>Change the look</summary>
                 <div class="row">
@@ -165,6 +166,8 @@
             <progress id="progress" max="1" aria-labelledby="status" hidden></progress>
         </div>
         <button id="retry" hidden>Try again</button>
+        <button id="open-made" hidden>Open it in Shotcut</button>
+        <button id="cancel" hidden>Cancel</button>
         <button id="generate" class="main">Generate captions</button>
     </footer>
 
