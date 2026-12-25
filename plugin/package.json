@@ -1,7 +1,8 @@
 {
     "name": "quickcaptions",
-    "version": "3.0.1",
+    "version": "3.1.0",
     "description": "Turns a subtitle track into styled, animated Text+ captions.",
+    "repository": "aerocreative/QuickCaptions",
     "main": "main.js",
     "private": true
 }

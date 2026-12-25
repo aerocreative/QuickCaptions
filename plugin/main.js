@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openStore, safeName } = require('./store.js');
 const { toLua } = require('./lua.js');
+const { offerUpdate } = require('./update.js');
+const { repository, version } = require('./package.json');
 
 const MAC = process.platform === 'darwin';
 const SCRIPT_HOST = MAC
@@ -116,6 +118,21 @@ function openWindow(store) {
     return window;
 }
 
+// Nothing in this folder is locked while the window is open, so the installer can replace it and the window starts again.
+function install(file) {
+    return new Promise((finish, fail) => {
+        const installer = spawn(file, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOCLOSEAPPLICATIONS'], { stdio: 'ignore' });
+        installer.on('error', fail);
+        installer.on('exit', (code) => {
+            fs.rmSync(path.dirname(file), { recursive: true, force: true }); // the folder update.js made for it
+            if (code !== 0) return fail(new Error(`the installer stopped with code ${code}`));
+            app.relaunch();
+            app.exit();
+            finish();
+        });
+    });
+}
+
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
@@ -131,5 +148,7 @@ if (!app.requestSingleInstanceLock()) {
             closing = false;
             window.show();
         });
+        window.webContents.once('did-finish-load', () => offerUpdate(window,
+            { name: 'QuickCaptions', repo: repository, prefix: 'v', file: 'QuickCaptions-Setup.exe', version }, { busy: () => running.size > 0, install }));
     });
 }
