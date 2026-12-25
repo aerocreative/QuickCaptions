@@ -94,7 +94,9 @@ If you've rewritten a caption so it no longer matches what was said, its timing 
 
 ## Update or remove
 
-To update, run the newer installer. Your looks, presets and settings stay. To remove it on Windows, go to **Settings > Apps > Installed apps**.
+From version 3.1, QuickCaptions looks on GitHub for a newer version each time you open it. If there is one, it asks first. On Windows, click **Install** and it downloads the installer, checks it against GitHub's checksum, installs it and opens again. On a Mac it opens the download page. **Skip this version** stops it from asking until the next one.
+
+You can also run the newer installer yourself, which you need to do once if you have version 3.0. Your looks, presets and settings stay either way. To remove it on Windows, go to **Settings > Apps > Installed apps**.
 
 To remove it on a Mac, choose **Go > Go to Folder** in Finder, paste `/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins` and delete the folder `com.aerocreative.quickcaptions`.
 
@@ -102,7 +104,7 @@ Your looks and the fonts stay on the computer either way.
 
 ## How it's built
 
-There's nothing to compile. Resolve runs the files in `plugin/` as they are, and nothing in them uses the internet.
+There's nothing to compile. Resolve runs the files in `plugin/` as they are. The only thing in them that uses the internet is the check for a newer version, and it sends nothing about you or your project.
 
 | File | What it does |
 |---|---|
@@ -115,6 +117,7 @@ There's nothing to compile. Resolve runs the files in `plugin/` as they are, and
 | `engine.lua` | Everything that happens inside Resolve |
 | `templates.js` | How the known templates look, for the preview |
 | `lua.js` | Turns a job into Lua for the engine |
+| `update.js` | Finds and installs a newer version |
 | `store.js` | Looks, presets and settings on disk |
 
 The versions for the other editors are in `editors/`. They use the same window, caption rules and animations, and come with Electron, which Resolve has built in. Nothing in them uses the internet either.

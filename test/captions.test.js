@@ -31,8 +31,19 @@ test('removes punctuation but never apostrophes', () => {
     assert.equal(textOf(make([{ text: 'Well, “don\'t” - go.', from: 0, to: 10 }], { removed })[0]), "Well don't go");
 });
 
-test('only the plain hyphen is a dash, and … is not a period', () => {
-    assert.equal(textOf(make([{ text: 'well-known – wait…', from: 0, to: 10 }], { removed: ['Periods', 'Dashes'], limit: 42 })[0]), 'wellknown – wait…');
+test('a dash leaves a space, and … is not a period', () => {
+    assert.equal(textOf(make([{ text: 'well-known – wait… COVID-19—yes', from: 0, to: 10 }], { removed: ['Periods', 'Dashes'], limit: 42 })[0]), 'well known wait… COVID 19 yes');
+});
+
+test('numbers stay the same number', () => {
+    const removed = ['Periods', 'Commas', 'Colons', 'Dashes'];
+    assert.equal(textOf(make([{ text: 'At 10:30: $3.50, -5, .5, 1,000 or 555-1234.', from: 0, to: 10 }], { removed, limit: 60 })[0]), 'At 10:30 $3.50 -5 .5 1,000 or 555-1234');
+});
+
+test('a heard word that turns into two keeps its time', () => {
+    const heard = [{ text: 'a', from: 0, to: 4 }, { text: 'well-known', from: 4, to: 12 }, { text: 'song', from: 12, to: 20 }];
+    const [caption] = make([{ text: 'a well-known song', from: 0, to: 20 }], { removed: ['Dashes'] }, { heard });
+    assert.deepEqual([caption.starts, caption.estimated], [[0, 4, 8, 12], false]);
 });
 
 test('changes letter case', () => {

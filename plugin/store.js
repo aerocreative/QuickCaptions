@@ -78,7 +78,13 @@ function openStore(folder) {
     const fileFor = (name, where = folder) => path.join(where, `${path.basename(name)}.setting`);
     const looksIn = (where) => Object.fromEntries(fs.readdirSync(where)
         .filter((file) => file.toLowerCase().endsWith('.setting'))
-        .map((file) => [file.slice(0, -'.setting'.length), describe(fs.readFileSync(path.join(where, file), 'utf8'))]));
+        .flatMap((file) => {
+            try {
+                return [[file.slice(0, -'.setting'.length), describe(fs.readFileSync(path.join(where, file), 'utf8'))]];
+            } catch {
+                return []; // one file that can't be read shouldn't keep the window from opening
+            }
+        }));
 
     return {
         swapIn,
@@ -92,6 +98,8 @@ function openStore(folder) {
         previewFile: (name) => fileFor(safeName(name), previews),
         keepSettings: (settings) => keep('settings.json', settings),
         keepPresets: (presets) => keep('presets.json', presets),
+        keepWindow: (bounds) => keep('window.json', bounds),
+        lastWindow: () => recall('window.json'),
         load: () => ({
             settings: { ...DEFAULTS, ...recall('settings.json') },
             defaults: DEFAULTS,
