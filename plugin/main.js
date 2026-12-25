@@ -1,6 +1,7 @@
 // Opens the window and passes its requests on: files to store.js, everything in Resolve to engine.lua.
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session } = require('electron');
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 const { openStore, safeName } = require('./store.js');
 const { toLua } = require('./lua.js');
@@ -38,7 +39,7 @@ function run(job, { timeout, onProgress } = {}) {
         });
         const done = () => {
             running.delete(host);
-            finish(answer);
+            finish(host.killed ? { problem: 'busy' } : answer); // only the time limit kills it
             if (closing && !running.size) app.quit();
         };
         host.on('error', done);
@@ -62,24 +63,33 @@ function answerWindow(store) {
     ipcMain.handle('save-look', async (_, asked) => {
         const name = safeName(asked) || 'Look';
         const file = store.lookFile(name);
+        // The window only warns about replacing a look when the name is exactly the same.
+        if (name !== asked && fs.existsSync(file)) return { problem: 'taken' };
         const answer = await run({ name: 'save', file: `${file}.new` }, { timeout: QUICK });
         if (answer.problem) return answer;
         store.swapIn(file, () => {});
         return { name };
     });
-    ipcMain.handle('generate', async (event, job) => {
-        const answer = await run({
+    ipcMain.handle('generate', (event, job) => {
+        return run({
             ...job, name: 'generate',
             look: job.look ? store.readLook(job.look) : undefined,
             preview: job.template ? store.previewFile(job.template) : undefined,
         }, { onProgress: report(event) });
-        return answer;
     });
 }
 
-function openWindow() {
+// Where the window was last time, as long as the middle of its title bar is still on a screen.
+function lastBounds(store) {
+    const { x, y, width, height } = store.lastWindow();
+    const seen = screen.getAllDisplays().some(({ workArea: area }) => x + width / 2 > area.x && x + width / 2 < area.x + area.width
+        && y >= area.y && y < area.y + area.height - 40);
+    return seen ? { x, y, width, height } : { width: 840, height: 720, useContentSize: true };
+}
+
+function openWindow(store) {
     const window = new BrowserWindow({
-        width: 840, height: 720, minWidth: 400, minHeight: 400, useContentSize: true,
+        ...lastBounds(store), minWidth: 400, minHeight: 400,
         title: 'QuickCaptions', backgroundColor: '#1b1b1f',
         // A normal window disappears behind Resolve as soon as someone clicks the timeline.
         alwaysOnTop: true,
@@ -92,6 +102,11 @@ function openWindow() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     // Stopping halfway would leave loose titles on the timeline and lose In and Out, so a job finishes first.
     window.on('close', (event) => {
+        try {
+            store.keepWindow(window.getNormalBounds());
+        } catch {
+            // Then it opens in the middle next time.
+        }
         if (!running.size) return;
         event.preventDefault();
         closing = true;
@@ -108,8 +123,9 @@ if (!app.requestSingleInstanceLock()) {
     app.whenReady().then(() => {
         // With a language set, Chromium downloads a spelling dictionary.
         session.defaultSession.setSpellCheckerLanguages([]);
-        answerWindow(openStore(FOLDER));
-        const window = openWindow();
+        const store = openStore(FOLDER);
+        answerWindow(store);
+        const window = openWindow(store);
         app.on('second-instance', () => {
             if (window.isMinimized()) window.restore();
             closing = false;

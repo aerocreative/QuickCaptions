@@ -3,7 +3,7 @@
     <Plugin>
         <Id>com.aerocreative.quickcaptions</Id>
         <Name>QuickCaptions</Name>
-        <Version>3.0.0</Version>
+        <Version>3.0.1</Version>
         <Description>Turns a subtitle track into styled, animated Text+ captions.</Description>
         <FilePath>main.js</FilePath>
     </Plugin>

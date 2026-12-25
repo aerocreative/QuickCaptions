@@ -2,6 +2,7 @@
 const HOST = {
     problems: {
         connect: 'QuickCaptions can\'t reach Resolve. In Resolve, open Preferences > System > General and set "External scripting using" to Local.',
+        busy: 'Resolve isn\'t answering. It may be busy, or waiting for you to close a message. Try again after that.',
         timeline: 'Open a timeline in Resolve first.',
         track: 'Resolve wouldn\'t add a video track. Check that the timeline isn\'t locked.',
         title: 'Resolve wouldn\'t add a Text+ title. Open the Edit page and try again.',
@@ -12,6 +13,7 @@ const HOST = {
         park: 'Park the playhead on a Text+ clip first, then press Save. Its track has to be switched on.',
         changed: 'Another timeline is open now. Check the settings and try again.',
         write: 'Resolve couldn\'t save that look.',
+        taken: 'There\'s already a look with that name, apart from signs that a file name can\'t have. Pick another name.',
         speech: 'Resolve didn\'t find any words to make subtitles from. Check that this timeline has a clip with someone talking and that its audio is switched on.',
     },
     stopped: (detail) => `Resolve stopped with an error: ${detail}`,

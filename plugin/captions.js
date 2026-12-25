@@ -2,15 +2,17 @@
 // Nothing in here knows about Resolve or the window, so test/captions.test.js can run it alone.
 // Times are timeline frames. A caption runs from its `from` up to, but not including, its `to`.
 
+// Signs in front of a digit stay, because $3.50, 10:30 and -5 would turn into other numbers.
 const PUNCTUATION = [
-    { name: 'Periods', sign: '.', pattern: /\./g },
-    { name: 'Commas', sign: ',', pattern: /,/g },
+    { name: 'Periods', sign: '.', pattern: /\.(?!\d)/g },
+    { name: 'Commas', sign: ',', pattern: /,(?!\d)/g },
     { name: 'Question marks', sign: '?', pattern: /\?/g },
     { name: 'Exclamation marks', sign: '!', pattern: /!/g },
     { name: 'Quotes', sign: '"', pattern: /["“”„]/g },
-    { name: 'Colons', sign: ':', pattern: /:/g },
+    { name: 'Colons', sign: ':', pattern: /:(?!\d)/g },
     { name: 'Semicolons', sign: ';', pattern: /;/g },
-    { name: 'Dashes', sign: '-', pattern: /-/g },
+    // Between letters it leaves a space: well-known, COVID-19.
+    { name: 'Dashes', sign: '-', pattern: /[-–—](?!\d)|(?<=\p{L})[-–—]/gu, leaves: ' ' },
 ];
 
 const CASES = {
@@ -25,8 +27,8 @@ const graphemes = new Intl.Segmenter();
 const lengthOf = (text) => (/^[ -~\n]*$/.test(text) ? text.length : [...graphemes.segment(text)].length);
 
 function cleanWords(text, { removed, letterCase }) {
-    for (const { name, pattern } of PUNCTUATION) {
-        if (removed.includes(name)) text = text.replace(pattern, '');
+    for (const { name, pattern, leaves = '' } of PUNCTUATION) {
+        if (removed.includes(name)) text = text.replace(pattern, leaves);
     }
     return (CASES[letterCase]?.(text) ?? text).split(/\s+/).filter(Boolean);
 }
@@ -57,6 +59,13 @@ function wrap(words, limit) {
 const bare = (word) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 const middle = ({ from, to }) => (from + to) / 2;
+
+// A heard word can be two words in the caption, once its dash is gone.
+function splitHeard(word, settings) {
+    if (!/[-–—]/.test(word.text)) return word;
+    const parts = cleanWords(word.text, settings);
+    return parts.map((text, i) => ({ text, from: Math.round(word.from + (word.to - word.from) * i / parts.length) }));
+}
 
 // When each word starts. Heard times count only when Resolve heard about the same words.
 function timeWords(words, subtitle, inside) {
@@ -99,7 +108,8 @@ function makeCaptions({ subtitles, range = null, heard = [] }, settings) {
         const to = Math.min(subtitle.to, range?.to ?? Infinity);
         const words = cleanWords(subtitle.text, settings);
         if (to <= from || !words.length) continue;
-        captions.push({ from, to, lines: wrap(words, settings.limit), ...timeWords(words, subtitle, spoken.slice(first, after).sort((a, b) => a.order - b.order)) });
+        const inside = spoken.slice(first, after).sort((a, b) => a.order - b.order).flatMap((word) => splitHeard(word, settings));
+        captions.push({ from, to, lines: wrap(words, settings.limit), ...timeWords(words, subtitle, inside) });
     }
     const placed = closeGaps(captions, settings.gaps, settings.maxFill);
     for (const caption of placed) {

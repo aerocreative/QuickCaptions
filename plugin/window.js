@@ -32,7 +32,7 @@ let presets;
 let looks;
 let templateLooks;
 let timeline = null; // what engine.lua read last, or { problem }
-let heard = null; // { of, words }: what Resolve heard, and the subtitles it belongs to
+let heard = null; // { of, words, failed }: what Resolve heard, and the subtitles it belongs to
 let busy = false;
 
 // ------------------------------------------------------------------ helpers
@@ -274,6 +274,8 @@ function draw() {
     $('screen').alt = `Example ${settings.app} screen with its buttons and post text`;
     if (!busy) $('generate').textContent = needsSubtitles() || !track() ? 'Generate captions' : HOST.again;
     $('generate').disabled = busy || !((HOST.makesSubtitles && needsSubtitles()) || captionsNow().length);
+    // One job at a time: Resolve has one playhead.
+    $('save-look').disabled = busy;
     drawScreen();
     HOST.draw?.();
 }
@@ -303,7 +305,11 @@ let readBefore = '';
 
 function show(now) {
     timeline = now;
-    if (!timeline.problem && !timeline.tracks[settings.track]) settings.track = Math.max(0, timeline.tracks.findIndex(({ on }) => on));
+    if (!timeline.problem && !track()?.subtitles.length) {
+        // The track from last time is empty or gone, so take one with words, and one that's switched on if there is any.
+        const words = timeline.tracks.map(({ on, subtitles }) => subtitles.length && (on ? 2 : 1));
+        settings.track = Math.max(0, words.indexOf(Math.max(...words)));
+    }
     redraw();
 }
 
@@ -347,8 +353,6 @@ async function makeSubtitles() {
     if (answer.problem) return problemText(answer);
     show(await quick.read());
     if (timeline.problem) return problemText(timeline);
-    settings.track = Math.max(0, timeline.tracks.findIndex(({ subtitles }) => subtitles.length));
-    redraw();
     return captionsNow().length ? '' : normalStatus();
 }
 
@@ -372,7 +376,7 @@ async function generate() {
             finished = normalStatus();
             return;
         }
-        if (settings.highlight && !heardWords()) {
+        if (settings.highlight && (!heardWords() || heard.failed)) {
             say('Listening for when each word is said. This can take a minute.');
             progress();
             const of = heardKey();
@@ -382,7 +386,7 @@ async function generate() {
             });
             const answer = await quick.listen(settings.track);
             // Without a transcript the timing is estimated, so this never stops the captions.
-            heard = { of, words: answer.words ?? [] };
+            heard = { of, words: answer.words ?? [], failed: Boolean(answer.problem) };
         }
         say('Making captions');
         const captions = captionsNow();
@@ -528,7 +532,13 @@ async function start() {
     build();
     listen();
     HOST.start?.();
-    redraw();
+    try {
+        redraw();
+    } catch {
+        // Settings from another version, or a damaged file.
+        settings = structuredClone(defaults);
+        redraw();
+    }
     say(normalStatus());
     await document.fonts.ready;
     await read();

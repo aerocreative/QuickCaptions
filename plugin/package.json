@@ -1,6 +1,6 @@
 {
     "name": "quickcaptions",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "Turns a subtitle track into styled, animated Text+ captions.",
     "main": "main.js",
     "private": true

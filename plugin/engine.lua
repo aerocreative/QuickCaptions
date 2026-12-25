@@ -226,8 +226,7 @@ function jobs.listen()
     local clip = timeline:GetMediaPoolItem()
     -- A timeline keeps its old transcript after an edit until it is cleared.
     clip:ClearTranscription(true)
-    if not clip:TranscribeAudio(false, true) then return { words = { list = {} } } end
-    if not finished(project, "GetTranscribeAudioStatus") then return { words = { list = {} } } end
+    if not (clip:TranscribeAudio(false, true) and finished(project, "GetTranscribeAudioStatus")) then stop("unheard") end
 
     local words = {}
     for _, segment in ipairs((clip:GetTranscription(true) or {}).segments or {}) do
