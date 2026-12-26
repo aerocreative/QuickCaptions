@@ -18,7 +18,8 @@ if (editor === 'premiere') fs.writeFileSync(path.join(link, 'open.json'), '{}');
 const word = (text, from, to) => ({ text, from, to, type: 'word' });
 const track = editor === 'premiere' ? { name: 'Audio 1', on: true, words: [word('Hello', 0, 10), word('there.', 12, 30), word('Bye', 60, 80)] }
     : { name: 'Channel 2', on: true, subtitles: [{ text: 'Hello there', from: 1, to: 50 }, { text: 'Bye', from: 60, to: 90 }] };
-const timeline = { id: 'a', name: 'Clip', folder: results, width: 1080, height: 1920, rate: [30000, 1001], start: 0, range: null, tracks: [track] };
+const { version } = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+const timeline = { version, id: 'a', name: 'Clip', folder: results, width: 1080, height: 1920, rate: [30000, 1001], start: 0, range: null, tracks: [track] };
 const plans = [];
 setInterval(() => {
     try {
@@ -51,6 +52,8 @@ child.on('close', () => {
     const log = fs.readFileSync(path.join(results, 'log.txt'), 'utf8');
     assert.equal(log.match(/: Done\. 2 captions are/g)?.length, 3, log);
     assert.doesNotMatch(log, /^(console|failed):/m);
+    assert.match(log, /^cancel: Cancelled/m);
+    assert.equal(fs.readdirSync(path.join(results, 'QuickCaptions')).filter((file) => file.endsWith('.mov')).length, 1);
     const made = editor === 'shotcut' ? fs.readdirSync(results).filter((file) => /with captions/.test(file)) : plans;
     assert.equal(made.length, 3);
     // Montserrat's lines are 1.219 times as tall as its letters. With another number, it wasn't loaded yet.

@@ -11,6 +11,17 @@ const toTime = (ms) => `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 6
 const msToFrame = (ms, [frames, seconds]) => Math.round(ms * frames / seconds / 1000);
 const frameToMs = (frame, [frames, seconds]) => Math.round(frame * seconds * 1000 / frames);
 
+// Subtitle files don't say how their letters are stored. Older ones are often not UTF-8.
+function decodeSrt(bytes) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+        return new TextDecoder('windows-1252').decode(bytes);
+    }
+}
+
 // `start` is the timeline's first frame. Anything that isn't a subtitle is skipped.
 function readSrt(text, rate, start = 0) {
     const subtitles = [];
@@ -29,4 +40,4 @@ function writeSrt(captions, rate, start = 0) {
     return captions.map(({ text, from, to }, i) => `${i + 1}\n${toTime(frameToMs(from - start, rate))} --> ${toTime(frameToMs(to - start, rate))}\n${text}\n`).join('\n');
 }
 
-module.exports = { readSrt, writeSrt };
+module.exports = { decodeSrt, readSrt, writeSrt };

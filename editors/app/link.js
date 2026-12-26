@@ -15,7 +15,6 @@ function openLink(findFolder) {
         const id = ++last;
         const ask = path.join(folder, 'ask.json');
         const answer = path.join(folder, 'answer.json');
-        fs.rmSync(answer, { force: true });
         fs.writeFileSync(`${ask}.new`, JSON.stringify({ ask: id, name, ...data }));
         fs.renameSync(`${ask}.new`, ask);
         for (let heard = Date.now(); Date.now() - heard < timeout;) {
@@ -32,8 +31,10 @@ function openLink(findFolder) {
             onProgress?.(rest.progress);
             heard = Date.now();
         }
+        // When the editor took the question, it may still be working on it.
+        const taken = !fs.existsSync(ask);
         fs.rmSync(ask, { force: true });
-        return { problem: 'connect' };
+        return { problem: 'connect', taken };
     }
 
     return (name, data = {}, options = {}) => {

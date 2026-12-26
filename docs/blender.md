@@ -30,6 +30,8 @@ Then add the add-on to Blender:
 3. Pick a look, an animation, a position and how many characters fit on a line.
 4. Click **Generate captions**.
 
+Drawing the video can take a while on a long timeline. You can keep working in Blender meanwhile, or click **Cancel**.
+
 To caption only part of the timeline, set Blender's preview range first.
 
 ## Where the words come from
@@ -55,6 +57,14 @@ If white captions look gray, Blender is changing the colors of everything in the
 ## Change the look
 
 Open **Change the look** to pick a font, size, color, outline, shadow and a box behind the text. The list has every font on your computer once you've clicked in the window. **Save** keeps the look under a name. The Blender, Premiere and Shotcut versions share saved looks and presets. The ones in Resolve are separate.
+
+## Update it
+
+From version 1.0.1, QuickCaptions looks on GitHub for a newer version each time you open it. If there is one, it asks first. On Windows, click **Install** and it downloads the installer, checks it against GitHub's checksum, installs it and opens again. On a Mac it opens the download page. **Skip this version** stops it from asking until the next one. The check sends nothing about you or your project.
+
+You can also run the newer installer yourself, which you need to do once if you have version 1.0.0.
+
+The add-on in Blender updates by itself the next time you open QuickCaptions from Blender. Coming from version 1.0.0, or if that doesn't work, QuickCaptions shows **Save the new add-on to Downloads**. Click it and drag the file into Blender again.
 
 ## Remove it
 
