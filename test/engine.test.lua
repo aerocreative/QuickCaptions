@@ -101,14 +101,14 @@ local function newWorld(options)
     end
     function timeline:DeleteClips(items) world.deleted = #items end
     function timeline:GetMediaPoolItem() return { ClearTranscription = function() world.cleared = true end } end
-    function timeline:CreateSubtitlesFromAudio() assert(world.cleared, "a transcript stops Resolve from making subtitles"); assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
+    function timeline:CreateSubtitlesFromAudio() assert(world.turned, "after listening, Resolve makes nothing until the page changes"); assert(world.cleared, "a transcript stops Resolve from making subtitles"); assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
     function timeline:GetItemListInTrack(kind, i) if kind == "video" then return world.video[i].items end return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
     local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }
     local project = { GetCurrentTimeline = function() return timeline end, GetCreateSubtitlesFromAudioStatus = function() return not options.stuck and table.remove(steps, 1) or nil end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
     _G.Resolve = function()
         return { GetProjectManager = function() return { GetCurrentProject = function() return project end } end,
-            GetCurrentPage = function() return world.page end, OpenPage = function(_, page) world.page = page end,
+            GetCurrentPage = function() return world.page end, OpenPage = function(_, page) world.turned = world.turned or page ~= world.page; world.page = page end,
             Fusion = function() return { FontManager = { GetFontList = function() return options.fonts or { ["Open Sans"] = {} } end } } end }
     end
     return world

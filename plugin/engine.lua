@@ -209,9 +209,11 @@ function jobs.subtitle(job)
     local resolve, project, timeline = open()
     if timeline:GetUniqueId() ~= job.timeline then stop("changed") end
     if hasSubtitles(timeline) then return { made = false } end
-    -- Resolve refuses this on the Fusion and Deliver pages.
+    -- Resolve refuses this on the Fusion and Deliver pages. After listening for words it also makes no subtitles
+    -- until the page has changed once, so this always arrives at the Edit page from another one.
     local page = resolve:GetCurrentPage()
-    if page ~= "edit" then resolve:OpenPage("edit") end
+    resolve:OpenPage("media")
+    resolve:OpenPage("edit")
     -- With a transcript on the timeline already, Resolve says it's done and makes no subtitles.
     timeline:GetMediaPoolItem():ClearTranscription(true)
     local fine = timeline:CreateSubtitlesFromAudio() and finished(project, "GetCreateSubtitlesFromAudioStatus")
