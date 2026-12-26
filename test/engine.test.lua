@@ -16,7 +16,7 @@ local function newText()
         SaveSettings = function() return { Tools = { Template = { __ctor = "TextPlus", Inputs = { Size = { Value = 0.1 }, StyledText = { Value = "old" }, Red1 = { SourceOp = "x", Value = 1 } } } } } end,
         -- Like Resolve, loading settings takes the size off the timeline's.
         LoadSettings = function(_, settings) tool.loaded = settings; tool.inputs.UseFrameFormatSettings = 0 end,
-        GetInput = function(_, name) return ({ Font = "Open Sans", Size = 0.1, StyledText = tool.inputs.StyledText, Center = { 0.4, 0.3, 0 } })[name] end,
+        GetInput = function(_, name) return ({ Font = "Open Sans", Size = 0.1, StyledText = tool.inputs.StyledText, Center = tool.center or { 0.4, 0.3, 0 } })[name] end,
         SetAttrs = function() end,
     }
     return setmetatable({ tool = tool, target = target, Name = "Template" }, {
@@ -100,7 +100,8 @@ local function newWorld(options)
         return new
     end
     function timeline:DeleteClips(items) world.deleted = #items end
-    function timeline:CreateSubtitlesFromAudio() assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
+    function timeline:GetMediaPoolItem() return { ClearTranscription = function() world.cleared = true end } end
+    function timeline:CreateSubtitlesFromAudio() assert(world.cleared, "a transcript stops Resolve from making subtitles"); assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
     function timeline:GetItemListInTrack(kind, i) if kind == "video" then return world.video[i].items end return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
     local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }
@@ -210,6 +211,21 @@ assert(world.video[2].on and not reworded.on and not moved.on and copy.on)
 world = newWorld()
 run(generate())
 assert(world.video[2].on, "an empty track is left alone")
+
+-- The height for a preset: the caption under the playhead, then other text there, then the first caption.
+-- The stand-in zooms text to twice its size and moves it down 108 of 1080 pixels.
+world = newWorld()
+has(run('{name="height"}'), "{}")
+own = world.title(1, 86400, "SALE")
+own.text.tool.center = { 0.5, 0.6 }
+has(run('{name="height"}'), '"height":0.6')
+world.title(2, 86700, "later", true).text.tool.center = { 0.5, 0.65 }
+has(run('{name="height"}'), '"height":0.6')
+world.title(2, 86400, "here", true).text.tool.center = { 0.5, 0.7 }
+has(run('{name="height"}'), '"height":0.8')
+world.video[1].items = {}
+world.playhead, world.timecode = nil, "01:00:20:00"
+has(run('{name="height"}'), '"height":0.7')
 
 -- With In and Out set, the older captions outside them stay.
 world = newWorld()
