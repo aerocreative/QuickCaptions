@@ -100,12 +100,16 @@ local function newWorld(options)
         return new
     end
     function timeline:DeleteClips(items) world.deleted = #items end
-    function timeline:GetMediaPoolItem() return { ClearTranscription = function() world.cleared = true end } end
+    function timeline:GetMediaPoolItem() return {
+        ClearTranscription = function() world.cleared = true end,
+        TranscribeAudio = function() return world.page == "edit" and not options.silent end,
+        GetTranscription = function() return { segments = { { words = { { text = "hi", start = "01:00:01:00", ["end"] = "01:00:02:00" }, { text = "(...)", start = "01:00:02:00", ["end"] = "01:00:03:00" } } } } } end,
+    } end
     function timeline:CreateSubtitlesFromAudio() assert(world.turned, "after listening, Resolve makes nothing until the page changes"); assert(world.cleared, "a transcript stops Resolve from making subtitles"); assert(world.page == "edit", "Resolve refuses this elsewhere"); world.asked = true; if not options.silent then options.blank = false end; return not options.silent end
     function timeline:GetItemListInTrack(kind, i) if kind == "video" then return world.video[i].items end return options.blank and {} or { setmetatable({ _GetName = "hé\tllo", _GetStart = 86400, _GetEnd = 86410 }, ROW) } end
     local folder = { GetSubFolderList = function() return {} end, GetClipList = function() return {} end, GetName = function() return "Master" end }
     local steps = { { JobStatus = "Running", CompletionPercentage = 40 }, { JobStatus = "Complete" } }
-    local project = { GetCurrentTimeline = function() return timeline end, GetCreateSubtitlesFromAudioStatus = function() return not options.stuck and table.remove(steps, 1) or nil end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
+    local project = { GetCurrentTimeline = function() return timeline end, GetTranscribeAudioStatus = function() return { JobStatus = "Complete" } end, GetCreateSubtitlesFromAudioStatus = function() return not options.stuck and table.remove(steps, 1) or nil end, GetMediaPool = function() return { GetRootFolder = function() return folder end } end }
     _G.Resolve = function()
         return { GetProjectManager = function() return { GetCurrentProject = function() return project end } end,
             GetCurrentPage = function() return world.page end, OpenPage = function(_, page) world.turned = world.turned or page ~= world.page; world.page = page end,
@@ -281,6 +285,16 @@ assert(world.page == "deliver", "went back to the page it started on")
 newWorld({ blank = true, silent = true })
 has(run('{name="subtitle",timeline="t"}'), '"problem":"speech"')
 has(run('{name="subtitle",timeline="other"}'), '"problem":"changed"')
+
+-- Listening works from any page and goes back to it, also when it fails.
+world = newWorld()
+answer = run('{name="listen"}')
+has(answer, '"text":"hi"')
+assert(not answer:find("(...)", 1, true), "a pause isn't a word")
+assert(world.page == "deliver", "went back to the page it started on")
+world = newWorld({ silent = true })
+has(run('{name="listen"}'), '"problem":"unheard"')
+assert(world.page == "deliver", "went back after failing")
 
 -- Drop-frame: the playhead goes back to the very same timecode.
 for _, code in ipairs({ "01:00:00;00", "01:00:59;29", "01:01:00;02", "01:09:59;29", "01:10:00;00", "01:20:01;17" }) do
