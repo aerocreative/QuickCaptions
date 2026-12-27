@@ -209,9 +209,11 @@ function jobs.subtitle(job)
     local resolve, project, timeline = open()
     if timeline:GetUniqueId() ~= job.timeline then stop("changed") end
     if hasSubtitles(timeline) then return { made = false } end
-    -- Resolve refuses this on the Fusion and Deliver pages.
+    -- Resolve refuses this on the Fusion and Deliver pages. After listening for words it also makes no subtitles
+    -- until the page has changed once, so this always arrives at the Edit page from another one.
     local page = resolve:GetCurrentPage()
-    if page ~= "edit" then resolve:OpenPage("edit") end
+    resolve:OpenPage("media")
+    resolve:OpenPage("edit")
     -- With a transcript on the timeline already, Resolve says it's done and makes no subtitles.
     timeline:GetMediaPoolItem():ClearTranscription(true)
     local fine = timeline:CreateSubtitlesFromAudio() and finished(project, "GetCreateSubtitlesFromAudioStatus")
@@ -223,15 +225,21 @@ end
 ---------------------------------------------------------------- hearing words
 
 function jobs.listen()
-    local _, project, timeline = open()
+    local resolve, project, timeline = open()
     local clock = clockOf(timeline)
     local clip = timeline:GetMediaPoolItem()
+    -- Resolve can't listen on the Color, Fusion and Deliver pages.
+    local page = resolve:GetCurrentPage()
+    if page ~= "edit" then resolve:OpenPage("edit") end
     -- A timeline keeps its old transcript after an edit until it is cleared.
     clip:ClearTranscription(true)
-    if not (clip:TranscribeAudio(false, true) and finished(project, "GetTranscribeAudioStatus")) then stop("unheard") end
+    local fine = clip:TranscribeAudio(false, true) and finished(project, "GetTranscribeAudioStatus")
+    local transcript = fine and clip:GetTranscription(true) or {}
+    if page ~= "edit" then resolve:OpenPage(page) end
+    if not fine then stop("unheard") end
 
     local words = {}
-    for _, segment in ipairs((clip:GetTranscription(true) or {}).segments or {}) do
+    for _, segment in ipairs(transcript.segments or {}) do
         for _, word in ipairs(segment.words or {}) do
             local timed = (word.start or ""):find("%d") and (word["end"] or ""):find("%d")
             if timed and word.text ~= "(...)" then
