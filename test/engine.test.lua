@@ -266,6 +266,16 @@ has(answer, [["text":"hé\tllo"]])
 has(answer, '"from":86424')
 has(answer, '"to":86601')
 
+-- The same timeline always gives the same text, or the window thinks it changed.
+newWorld()
+answer = run('{name="read"}')
+local last = 0
+for _, key in ipairs({ "height", "id", "name", "rate", "templates", "tracks", "width" }) do
+    local at = answer:find('"' .. key .. '":', last + 1, true)
+    assert(at, key .. " is out of order in " .. answer)
+    last = at
+end
+
 -- Resolve makes subtitles only where there are none.
 world = newWorld({ blank = true })
 answer, said = run('{name="subtitle",timeline="t"}')

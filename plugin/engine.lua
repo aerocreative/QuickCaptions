@@ -22,6 +22,7 @@ local function json(value)
         return "[" .. table.concat(parts, ",") .. "]"
     end
     for key, item in pairs(value) do parts[#parts + 1] = json(key) .. ":" .. json(item) end
+    table.sort(parts) -- Lua's own order changes from run to run, and the window compares answers to see if the timeline changed
     return "{" .. table.concat(parts, ",") .. "}"
 end
 
