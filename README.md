@@ -17,7 +17,7 @@ You only need the one for your editor. The rest of this page is about DaVinci Re
 
 ## Install
 
-You need DaVinci Resolve Studio 21.1 or later on Windows or a Mac. The free version of Resolve can't run workflow integrations. It's tested in Resolve 21.2.2 on Windows. The Mac version installs and opens on macOS 26, but nobody has made captions with it in Resolve on a Mac yet.
+You need DaVinci Resolve Studio 21.1 or later on Windows or a Mac. The free version of Resolve can't run workflow integrations. It's tested in Resolve 21.2.2 on Windows and on macOS 27.
 
 ### Windows
 
