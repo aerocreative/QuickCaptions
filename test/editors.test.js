@@ -146,3 +146,21 @@ test('every editor gets an app with all the files its window asks for', (t) => {
         }
     }
 });
+
+test('Premiere: words land where they are said, also in a trimmed clip with another speed', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../editors/premiere/panel.js'), 'utf8').split('// ------------------------------------------------------------------ placing')[0];
+    const load = (name) => (name === 'premierepro' ? { Constants: { TrackItemType: {}, MediaType: {} } } : {});
+    const wordsOn = new Function('require', `${source}; return wordsOn;`)(load);
+    const later = (value) => async () => value;
+    const words = ['one', 'two', 'three', 'four'].map((text, i) => ({ text, start: i * 2, end: i * 2 + 1, type: 'word' }));
+    // Seconds 2 to 6 of the file. In and Out are in played time, which is how Premiere gives them.
+    const at = (speed) => {
+        const item = { isDisabled: later(false), isSpeedReversed: later(false), getProjectItem: later({}), getSpeed: later(speed),
+            getStartTime: later({ seconds: 10 }), getInPoint: later({ seconds: 2 / speed }), getOutPoint: later({ seconds: 6 / speed }) };
+        return wordsOn({ getTrackItems: () => [item] }, 254016000000 / 30, later(words));
+    };
+    const places = async (speed) => (await at(speed)).map(({ text, from, to }) => [text, from, to]);
+    assert.deepEqual(await places(1), [['two', 300, 330], ['three', 360, 390]]);
+    assert.deepEqual(await places(2), [['two', 300, 315], ['three', 330, 345]]);
+    assert.deepEqual(await places(0.5), [['two', 300, 360], ['three', 420, 480]]);
+});

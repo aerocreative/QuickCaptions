@@ -47,8 +47,10 @@ async function wordsOn(track, timebase, wordsIn) {
         if (await item.isDisabled()) continue;
         const words = await wordsIn(await item.getProjectItem().catch(() => null));
         if (!words.length || await item.isSpeedReversed()) continue;
-        const [{ seconds: start }, { seconds: first }, { seconds: last }, given] = await Promise.all([item.getStartTime(), item.getInPoint(), item.getOutPoint(), item.getSpeed()]);
+        const [{ seconds: start }, { seconds: opens }, { seconds: closes }, given] = await Promise.all([item.getStartTime(), item.getInPoint(), item.getOutPoint(), item.getSpeed()]);
         const speed = given || 1;
+        // Premiere counts In and Out in played time, and a transcript counts in the file's own.
+        const [first, last] = [opens * speed, closes * speed];
         const toFrame = (time) => Math.round((start + (Math.min(last, Math.max(first, time)) - first) / speed) * SECOND / timebase);
         for (const { text, start: from, end: to, type } of words) {
             if ((from + to) / 2 >= first && (from + to) / 2 < last) heard.push({ text, from: toFrame(from), to: toFrame(to), type });
