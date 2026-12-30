@@ -24,7 +24,9 @@ To check a file first, compare its code with the `.sha256` file next to it on th
 2. Open **QuickCaptions for Shotcut**, click **Open** next to **Project** and pick it.
 3. Pick a look, an animation, a position and how many characters fit on a line.
 4. Click **Generate captions**.
-5. Open the new project in Shotcut. It's next to yours and has "with captions" in its name.
+5. Click **Open it in Shotcut**. The new project is next to yours and has "with captions" in its name.
+
+Drawing the video can take a while on a long timeline. **Cancel** stops it, and nothing is left behind.
 
 Shotcut has no plugins, so QuickCaptions works on a copy of your project file. Your own project never changes.
 
@@ -49,6 +51,12 @@ The video is in a folder called QuickCaptions next to your project. Keep that fo
 ## Change the look
 
 Open **Change the look** to pick a font, size, color, outline, shadow and a box behind the text. The list has every font on your computer once you've clicked in the window. **Save** keeps the look under a name. The Blender, Premiere and Shotcut versions share saved looks and presets. The ones in Resolve are separate.
+
+## Update it
+
+From version 1.0.1, QuickCaptions looks on GitHub for a newer version each time you open it. If there is one, it asks first. On Windows, click **Install** and it downloads the installer, checks it against GitHub's checksum, installs it and opens again. On a Mac it opens the download page. **Skip this version** stops it from asking until the next one. The check sends nothing about you or your project.
+
+You can also run the newer installer yourself, which you need to do once if you have version 1.0.0.
 
 ## Remove it
 

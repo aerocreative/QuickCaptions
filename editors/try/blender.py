@@ -1,5 +1,6 @@
 # Runs in a visible Blender window with settings of its own (BLENDER_USER_RESOURCES), never in the background:
 # blender --python editors/try/blender.py -- <add-on .zip> <results folder>
+# With MANY=400 in the environment there are that many short captions, to see how long it takes.
 # Then start editors/try/drive.js with --link=<results folder>/link. A file called "finish" in the results folder ends it.
 import json
 import os
@@ -31,7 +32,10 @@ def prepare():
     editor = scene.sequence_editor or scene.sequence_editor_create()
     back = editor.strips.new_effect("back", "COLOR", 1, 1, length=200)
     back.color = 0.1, 0.3, 0.5
-    for number, (text, start, end) in enumerate((("Hello there you", 1, 50), ("this is a longer caption to wrap", 60, 120), ("and the last one", 120, 190))):
+    captions = (("Hello there you", 1, 50), ("this is a longer caption to wrap", 60, 120), ("and the last one", 120, 190))
+    if "MANY" in os.environ:
+        captions = [(f"short caption number {number}", 1 + 20 * number, 21 + 20 * number) for number in range(int(os.environ["MANY"]))]
+    for number, (text, start, end) in enumerate(captions):
         strip = editor.strips.new_effect(f"words {number}", "TEXT", 2, start, length=end - start)
         strip.text = text
     log("ready")

@@ -12,7 +12,10 @@ const FACE_WEIGHTS = [
     [/(semi|demi) ?bold/i, 600], [/(extra|ultra) ?bold/i, 800], [/bold/i, 700], [/black|heavy/i, 900],
 ];
 const weightOf = (face) => FACE_WEIGHTS.find(([name]) => name.test(face))?.[1] ?? 400;
-let fonts = new Map(); // family: [{ style, file or data }]
+let fonts = new Map(); // family: [{ style, file or blob }]
+let localFonts = null; // a promise, once the fonts on this computer were asked for
+let knowsAll = false; // it came through
+let listed = ''; // the families in the list now
 
 function listFonts(found) {
     fonts = new Map();
@@ -39,8 +42,14 @@ const parts = {
 
 function drawExtras() {
     const style = currentStyle();
-    const families = [...new Set([style.font, ...fonts.keys()])].sort((a, b) => a.localeCompare(b));
-    if ($('font').options.length !== families.length) $('font').replaceChildren(...families.map((family) => option(family)));
+    const needed = [fonts.size, knowsAll, fonts.has(style.font) || style.font].join();
+    if (listed !== needed) {
+        listed = needed;
+        const families = [...new Set([style.font, ...fonts.keys()])].sort(new Intl.Collator().compare);
+        $('font').replaceChildren(...families.map((family) => option(family)));
+    }
+    $('font-help').hidden = !knowsAll || fonts.has(style.font);
+    $('font-help').textContent = `This computer doesn't have the font ${style.font}, so another one is used. Pick one under Change the look.`;
     $('font').value = style.font;
     const faces = [...new Set([style.face, ...(fonts.get(style.font) ?? []).map((font) => font.style)])];
     $('face').replaceChildren(...faces.map((face) => option(face)));
@@ -58,7 +67,14 @@ function drawExtras() {
     $('output-help').textContent = settings.output === 'text' ? EDITOR.limits
         : 'Every animation works. To change a word or the look, change it here and generate again.';
     $('open-srt').disabled = busy || !timeline || Boolean(timeline.problem);
-    $('add-on').hidden = !EDITOR.addOn || timeline?.problem !== 'connect';
+    $('add-on').hidden = !EDITOR.addOn || !(timeline?.problem === 'connect' || (timeline?.outdated && !timeline.updated));
+    $('add-on-note').hidden = !timeline?.outdated || !timeline.updated;
+    $('add-on-note').textContent = EDITOR.addOn?.updated ?? '';
+    $('add-on-title').textContent = timeline?.outdated ? 'New version' : 'First time?';
+    $('get-add-on').textContent = EDITOR.addOn?.[timeline?.outdated ? 'update' : 'button'];
+    if (!busy) drawing = false;
+    $('cancel').hidden = !drawing;
+    if (busy) $('open-made').hidden = true;
     $('project').hidden = quick.editor !== 'shotcut';
     $('project-name').textContent = timeline && !timeline.problem ? timeline.name : 'None open';
     $('open-project').disabled = busy;
@@ -66,8 +82,14 @@ function drawExtras() {
     if (timeline?.problem === 'project') $('retry').hidden = true;
 }
 
-async function editorJob(captions) {
+let drawing = false; // the captions' video is being made, which can be stopped
+
+async function editorJob() {
     const style = currentStyle();
+    await localFonts;
+    drawing = settings.output === 'clips';
+    $('cancel').disabled = false;
+    $('cancel').hidden = !drawing;
     await loadFont(style);
     const ratio = lineRatio(style);
     const em = 0.8 * style.size * timeline.width / ratio;
@@ -120,11 +142,19 @@ function startExtras() {
         redraw();
         say(`Deleted ${name}. It's still in the window, so Save brings it back.`);
     });
-    if (EDITOR.addOn) $('get-add-on').textContent = EDITOR.addOn.button;
     $('get-add-on').addEventListener('click', async () => {
         const answer = await quick.addOn();
         say(answer.problem ? problemText(answer) : EDITOR.addOn.next);
     });
+    $('cancel').addEventListener('click', () => {
+        $('cancel').disabled = true;
+        quick.cancel();
+    });
+    $('open-made').addEventListener('click', async () => {
+        const answer = await quick.openMade();
+        if (answer.problem) say(problemText(answer));
+    });
+    quick.onReopened(reread);
     $('open-project').addEventListener('click', async () => {
         if (await quick.openProject()) await reread();
     });
@@ -136,13 +166,14 @@ function startExtras() {
         change({ track: timeline.tracks.length - 1 });
         redraw();
     });
-    // The list of fonts is only given after a click in the window.
-    addEventListener('pointerdown', async () => {
-        try {
-            listFonts(await queryLocalFonts());
-        } catch {
-            return; // the fonts that come along still work
-        }
-        if (!busy) drawExtras();
-    }, { once: true });
+    // The list of fonts is only given after a click or a key in the window.
+    const askFonts = () => {
+        localFonts ??= queryLocalFonts().then((found) => {
+            knowsAll = true;
+            listFonts(found);
+            if (!busy) drawExtras();
+        }, () => {}); // the fonts that come along still work
+    };
+    addEventListener('pointerdown', askFonts, { once: true });
+    addEventListener('keydown', askFonts, { once: true });
 }

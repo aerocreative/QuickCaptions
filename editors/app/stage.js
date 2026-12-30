@@ -17,7 +17,7 @@ async function setScene(given) {
     stage.style.top = `${(1 - up) * height}px`;
 }
 
-// Puts a caption on the page and returns how many frames each different picture of it lasts.
+// Puts a caption on the page. Returns how many different pictures it needs, and which one stays for how many frames.
 function setCaption({ from, to, text, words, motion }) {
     const letters = [];
     const single = motion.typed || motion.letters; // letters that move on their own need elements of their own
@@ -36,17 +36,19 @@ function setCaption({ from, to, text, words, motion }) {
 
     drawn = { letters };
     looks = [];
-    let before = '';
+    const known = new Map(); // a color that goes round comes back to the same pictures
+    const order = [];
     for (let frame = 0; frame < to - from; frame++) {
         const lit = scene.highlight ? words.findLastIndex((said) => said.from <= from + frame) : -1;
         const { scale, color, letter } = motionAt(motion, frame, cut.length);
         const look = { scale, color, lit, own: single ? letters.map((_, i) => letter(i)) : null };
         const key = JSON.stringify(look, (_, value) => (typeof value === 'number' ? Math.round(value * 1e4) / 1e4 : value));
-        if (key === before) looks.at(-1).times++;
-        else looks.push({ ...look, times: 1 });
-        before = key;
+        if (!known.has(key)) known.set(key, looks.push(look) - 1);
+        const which = known.get(key);
+        if (order.at(-1)?.[0] === which) order.at(-1)[1]++;
+        else order.push([which, 1]);
     }
-    return looks.map(({ times }) => times);
+    return { count: looks.length, order };
 }
 
 function setLook(which) {

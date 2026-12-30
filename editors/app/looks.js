@@ -61,6 +61,8 @@ function openLooks(folder, editor) {
             looks: looks(),
             templates: {},
         }),
+        lastWindow: () => recall(`${editor} window.json`),
+        keepWindow: (bounds) => keep(`${editor} window.json`, bounds),
         keepSettings: (settings) => keep(`${editor}.json`, settings),
         keepPresets: (presets) => keep('presets.json', presets),
         keepLook: (look, style) => keep('looks.json', { ...looks(), [look]: checkStyle(style) }),

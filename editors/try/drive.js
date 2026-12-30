@@ -48,6 +48,15 @@ app.whenReady().then(async () => {
             log(`${output}, ${animation}: ${await status()} (${Date.now() - begun} ms)`);
         }
         await picture('done');
+        // Cancel, with enough to draw that it's still going.
+        await run('change({ output: "clips", animation: "Zoom In" })');
+        await run('document.getElementById("generate").click()');
+        for (let i = 0; i < 100 && await run('document.getElementById("cancel").hidden'); i++) await wait(10);
+        await wait(100);
+        await picture('busy');
+        await run('document.getElementById("cancel").click()');
+        while (await run('busy')) await wait(50);
+        log(`cancel: ${await status()}`);
     } catch (error) {
         log(`failed: ${error.stack}`);
     }

@@ -19,4 +19,7 @@ contextBridge.exposeInMainWorld('quick', {
     openProject: ask('open-project'),
     openSrt: ask('open-srt'),
     addOn: ask('add-on'),
+    cancel: ask('cancel'),
+    openMade: ask('open-made'),
+    onReopened: (reread) => ipcRenderer.on('reopened', () => reread()),
 });

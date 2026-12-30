@@ -3,6 +3,7 @@
 
 They talk through files in a folder that only this user can open. There is no network."""
 
+import functools
 import json
 import math
 import os
@@ -14,11 +15,11 @@ import time
 import bpy
 
 APP = "QuickCaptions for Blender"
+VERSION = "1.0.1"  # the app offers an update when it has another one
 MARK = "quickcaptions"  # on every strip made here, so nothing else is ever hidden
 CHANNELS = 128
 
 folder = None  # where the app leaves its questions
-job = None  # (question, generator) while captions are being placed
 
 
 def app_path():
@@ -76,6 +77,7 @@ def read():
     top = math.gcd(round(render.fps * 1000), round(render.fps_base * 1000))
     part = {"from": scene.frame_preview_start, "to": scene.frame_preview_end + 1} if scene.use_preview_range else None
     return {
+        "version": VERSION,
         "id": timeline_id(scene),
         "name": bpy.path.display_name_from_filepath(bpy.data.filepath) or scene.name,
         "folder": os.path.dirname(bpy.data.filepath),
@@ -154,9 +156,10 @@ def move(scene, strip, motion, first):
 
 
 def place(plan):
-    """Puts the captions on a new channel on top. It stops now and then, so Blender stays usable."""
-    scene = current_scene()
-    if timeline_id(scene) != plan["timeline"]:
+    """Puts the captions on a new channel on top, in one go: an Undo halfway would pull the strips out from under it."""
+    # Someone may have gone on in another scene while the video was being made.
+    scene = next((scene for scene in bpy.data.scenes if timeline_id(scene) == plan["timeline"]), None)
+    if not scene:
         return {"problem": "changed"}
     editor = scene.sequence_editor or scene.sequence_editor_create()
     before = list(editor.strips)
@@ -173,7 +176,7 @@ def place(plan):
             font = bpy.data.fonts.load(look["fontFile"], check_existing=False) if look.get("fontFile") else None
             if font:
                 font.pack()  # the file it came from is a temporary one
-        for number, caption in enumerate(plan["captions"], 1):
+        for caption in plan["captions"]:
             start, end = caption["from"], caption["to"]
             name = caption["text"].replace("\n", " ")[:50]
             if file:
@@ -191,8 +194,6 @@ def place(plan):
             strip.select = False
             if span(strip) != (start, end) or strip.channel != channel:
                 raise RuntimeError(f"a strip ended up at {span(strip)}, channel {strip.channel}")
-            if number % 10 == 0:
-                yield number
     except Exception as error:
         for strip in made:
             editor.strips.remove(strip)
@@ -209,6 +210,16 @@ def place(plan):
     return {}
 
 
+def update(zipped):
+    """Swaps this add-on for the one that came with a newer app. The app keeps using the same folder."""
+    global folder
+    name, kept, folder = __package__, folder, None  # without a folder here, switching this one off leaves it alone
+    bpy.ops.extensions.package_install_files(filepath=zipped, repo=name.split(".")[1], enable_on_install=True)
+    new = sys.modules[name]
+    new.folder = kept
+    new.start_listening()
+
+
 def answer(question, data):
     file = os.path.join(folder, "answer.json")
     with open(f"{file}.new", "w", encoding="utf-8") as out:
@@ -222,20 +233,7 @@ def answer(question, data):
 
 
 def listen():
-    """Runs a few times a second. It only looks for one file, until the app has asked something."""
-    global job
-    if job:
-        question, steps = job
-        try:
-            answer(question, {"progress": next(steps)})
-            return 0.01
-        except StopIteration as done:
-            job = None
-            answer(question, done.value)
-        except Exception as error:
-            job = None
-            answer(question, {"problem": "error", "detail": str(error)})
-        return 0.1
+    """Runs ten times a second and looks for one file."""
     file = os.path.join(folder, "ask.json")
     if not os.path.exists(file):
         return 0.1
@@ -249,10 +247,14 @@ def listen():
         if ask.get("name") == "read":
             answer(ask["ask"], read())
         elif ask.get("name") == "place":
-            job = ask["ask"], place(ask["plan"])
+            answer(ask["ask"], place(ask["plan"]))
+        elif ask.get("name") == "update":
+            answer(ask["ask"], {})
+            # Not from in here, because this timer goes away with the add-on.
+            bpy.app.timers.register(functools.partial(update, ask["file"]), first_interval=0.1)
     except Exception as error:
         answer(ask["ask"], {"problem": "error", "detail": str(error)})
-    return 0.01
+    return 0.1
 
 
 def start_listening():
